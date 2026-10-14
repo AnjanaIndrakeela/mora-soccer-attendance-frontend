@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarDays, LayoutDashboard, LogOut, Medal, Menu, Trophy, UserRound, Users } from "lucide-react";
+import { BarChart3, CalendarDays, LayoutDashboard, LogOut, Medal, Menu, Trophy, UserRound, Users, ClipboardList, Target } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -24,12 +24,16 @@ import { ApiError } from "@/lib/api";
 import { useLogout, useMe } from "@/lib/queries";
 import type { User } from "@/lib/types";
 
+const ROLE_LABELS: Record<User["role"], string> = { ADMIN: "Admin", MANAGER: "Manager", PLAYER: "Player" };
+
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/team", label: "Team", icon: Users },
   { href: "/sessions", label: "Sessions", icon: CalendarDays },
   { href: "/tournaments", label: "Tournaments", icon: Trophy },
   { href: "/points", label: "Points", icon: Medal },
+  { href: "/squad", label: "Squad", icon: ClipboardList },
+  { href: "/set-pieces", label: "Set pieces", icon: Target },
   { href: "/progress", label: "Progress", icon: BarChart3 },
 ];
 
@@ -79,7 +83,10 @@ function UserMenu({ user }: { user: User }) {
         <DropdownMenuGroup>
           <DropdownMenuLabel>
             <div className="truncate text-sm font-medium text-foreground">{user.email}</div>
-            <div className="text-xs">{user.role === "ADMIN" ? "Admin" : "Player"}</div>
+            <div className="text-xs">
+              {ROLE_LABELS[user.role]}
+              {user.role === "MANAGER" && user.player?.batch && ` · Batch ${user.player.batch}`}
+            </div>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
@@ -181,5 +188,8 @@ function ShellSkeleton() {
 /** Current user from the cached /auth/me query (the shell guarantees it is loaded). */
 export function useCurrentUser() {
   const { data } = useMe();
-  return { user: data, isAdmin: data?.role === "ADMIN" };
+  const isAdmin = data?.role === "ADMIN";
+  // Admins only make confirmed players managers; the check guards against stale data.
+  const isManager = data?.role === "MANAGER" && Boolean(data.playerConfirmedAt);
+  return { user: data, isAdmin, isManager, canReview: isAdmin || isManager };
 }

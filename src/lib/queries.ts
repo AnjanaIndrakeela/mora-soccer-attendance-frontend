@@ -140,6 +140,16 @@ export function useResolveClaim() {
   });
 }
 
+/** Admin promotes a player to batch manager, or back. */
+export function useSetUserRole() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: "PLAYER" | "MANAGER" }) =>
+      api<void>(`/users/${userId}/role`, { method: "PATCH", body: { role } }),
+    onSuccess: () => invalidate(keys.players),
+  });
+}
+
 // ---------- Sessions & attendance ----------
 
 export function useSessions(params: { limit?: number; status?: SessionStatus } = {}) {
@@ -186,10 +196,12 @@ export function useSessionQr(id: string | null) {
   });
 }
 
-export function useSessionAttendance(id: string) {
+export function useSessionAttendance(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...keys.sessions, id, "attendance"],
-    queryFn: () => api<{ session: Session; records: AttendanceRecord[] }>(`/sessions/${id}/attendance`),
+    // `batch` is set for managers, who only see players from their own batch.
+    queryFn: () => api<{ session: Session; records: AttendanceRecord[]; batch: string | null }>(`/sessions/${id}/attendance`),
     // Scans keep arriving while the session is live.
     refetchInterval: 15 * 1000,
   });

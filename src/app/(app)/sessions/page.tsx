@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { QrDialog } from "@/components/qr-dialog";
 import { SessionFormDialog } from "@/components/session-form-dialog";
 import { SessionStatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   DropdownMenu,
@@ -28,7 +28,7 @@ import { useDeleteSession, useSessionAction, useSessions } from "@/lib/queries";
 import type { Session } from "@/lib/types";
 
 export default function SessionsPage() {
-  const { isAdmin } = useCurrentUser();
+  const { isAdmin, isManager } = useCurrentUser();
   const [limit, setLimit] = useState(10);
   const sessions = useSessions({ limit });
   const [creating, setCreating] = useState(false);
@@ -79,7 +79,7 @@ export default function SessionsPage() {
                     <TableHead>Type</TableHead>
                     <TableHead className="text-right">Attendance</TableHead>
                     <TableHead>Status</TableHead>
-                    {isAdmin && <TableHead className="w-10" />}
+                    {(isAdmin || isManager) && <TableHead className="w-10" />}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -116,6 +116,18 @@ export default function SessionsPage() {
                             onEnd={() => setEnding(s)}
                             onDelete={() => setDeleting(s)}
                           />
+                        </TableCell>
+                      )}
+                      {isManager && (
+                        <TableCell>
+                          <Link
+                            href={`/sessions/${s.id}/review`}
+                            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                            aria-label={s.status === "FINALIZED" ? "View attendance" : "Review attendance"}
+                            title={s.status === "FINALIZED" ? "View attendance" : "Review attendance"}
+                          >
+                            <ClipboardCheck />
+                          </Link>
                         </TableCell>
                       )}
                     </TableRow>

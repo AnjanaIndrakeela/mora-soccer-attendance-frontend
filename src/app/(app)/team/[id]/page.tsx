@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarX, Pencil, Swords, UserX } from "lucide-react";
+import { ArrowLeft, CalendarX, Pencil, ShieldCheck, ShieldMinus, Swords, UserX } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -22,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { errorMessage } from "@/lib/api";
 import { formatDate, formatPercent, formatPlainDate, formatTime, SESSION_TYPE_LABELS } from "@/lib/format";
 import { formatPoints, POINTS } from "@/lib/points";
-import { useDeactivatePlayer, usePlayer, useSavePlayer } from "@/lib/queries";
+import { useDeactivatePlayer, usePlayer, useSavePlayer, useSetUserRole } from "@/lib/queries";
 
 export default function PlayerPage() {
   const { id } = useParams<{ id: string }>();
@@ -32,6 +32,8 @@ export default function PlayerPage() {
   const reactivate = useSavePlayer(id);
   const [editing, setEditing] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const setRole = useSetUserRole();
+  const [confirmRole, setConfirmRole] = useState(false);
 
   if (player.error) return <ErrorState error={player.error} onRetry={() => player.refetch()} />;
   if (player.isPending) return <Skeleton className="h-64" />;
@@ -43,6 +45,8 @@ export default function PlayerPage() {
     ...(canSeePrivate ? ([["Index number", p.indexNo]] as [string, React.ReactNode][]) : []),
     ["Jersey number", p.jerseyNumber],
     ["Position", p.position],
+    ["Height", p.heightCm ? `${p.heightCm} cm` : null],
+    ["Weight", p.weightKg ? `${p.weightKg} kg` : null],
     ["Batch", p.batch],
     ["Faculty", p.faculty],
     ["Department", p.department],
@@ -73,16 +77,24 @@ export default function PlayerPage() {
             <div className="mt-1 flex flex-wrap gap-2 text-sm text-muted-foreground">
               {p.position && <span>{p.position}</span>}
               {p.batch && <span>· Batch {p.batch}</span>}
+              {p.isManager && <Badge variant="secondary">Batch manager</Badge>}
               {!p.isActive && <Badge variant="outline">Inactive</Badge>}
             </div>
           </div>
         </div>
-        {isAdmin && (
-          <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/performance/${p.id}`} className={buttonVariants({ variant: "outline" })}>Performance profile</Link>
+          {isAdmin && <>
             <Button variant="outline" onClick={() => setEditing(true)}>
               <Pencil />
               Edit
             </Button>
+            {p.account?.confirmed && p.isActive && (
+              <Button variant="outline" onClick={() => setConfirmRole(true)}>
+                {p.isManager ? <ShieldMinus /> : <ShieldCheck />}
+                {p.isManager ? "Remove manager" : "Make manager"}
+              </Button>
+            )}
             {p.isActive ? (
               <Button variant="destructive" onClick={() => setConfirmDeactivate(true)}>
                 <UserX />
@@ -104,8 +116,8 @@ export default function PlayerPage() {
                 Reactivate
               </Button>
             )}
-          </div>
-        )}
+          </>}
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -260,6 +272,35 @@ export default function PlayerPage() {
       {isAdmin && (
         <>
           <PlayerFormDialog open={editing} onOpenChange={setEditing} player={p} />
+          {p.account && (
+            <ConfirmDialog
+              open={confirmRole}
+              onOpenChange={setConfirmRole}
+              title={p.isManager ? `Remove ${p.name} as manager?` : `Make ${p.name} a batch manager?`}
+              description={
+                p.isManager
+                  ? "They keep their player account but can no longer approve or reject check-ins."
+                  : p.batch
+                    ? `They'll be able to approve and reject check-ins for players in batch ${p.batch}, except their own.`
+                    : "Set this player's batch first: managers review check-ins for their own batch."
+              }
+              confirmLabel={p.isManager ? "Remove manager" : "Make manager"}
+              destructive={p.isManager}
+              pending={setRole.isPending}
+              onConfirm={() =>
+                setRole.mutate(
+                  { userId: p.account!.id, role: p.isManager ? "PLAYER" : "MANAGER" },
+                  {
+                    onSuccess: () => {
+                      toast.success(p.isManager ? `${p.name} is no longer a manager` : `${p.name} is now a batch manager`);
+                      setConfirmRole(false);
+                    },
+                    onError: (err) => toast.error(errorMessage(err)),
+                  },
+                )
+              }
+            />
+          )}
           <ConfirmDialog
             open={confirmDeactivate}
             onOpenChange={setConfirmDeactivate}

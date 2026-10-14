@@ -24,8 +24,8 @@ const ORDER: Record<AttendanceStatus, number> = { PENDING: 0, APPROVED: 1, REJEC
 
 export default function ReviewPage() {
   const { id } = useParams<{ id: string }>();
-  const { isAdmin } = useCurrentUser();
-  const data = useSessionAttendance(id);
+  const { isAdmin, canReview, user } = useCurrentUser();
+  const data = useSessionAttendance(id, canReview);
   const review = useReviewAttendance();
   const approveAll = useSessionAction("approve-all");
   const finalize = useSessionAction("finalize");
@@ -38,14 +38,17 @@ export default function ReviewPage() {
     [data.data],
   );
 
-  if (!isAdmin) return <ErrorState error={new Error("Only admins can review attendance.")} />;
+  if (!canReview) return <ErrorState error={new Error("Only admins and approved batch managers can review attendance.")} />;
   if (data.error) return <ErrorState error={data.error} onRetry={() => data.refetch()} />;
   if (data.isPending) return <Skeleton className="h-96" />;
 
-  const { session } = data.data;
+  // Managers see only their batch; session controls stay with admins.
+  const { session, batch } = data.data;
   const pending = session.counts.PENDING;
   const finalized = session.status === "FINALIZED";
   const open = session.status === "SCHEDULED" || session.status === "ACTIVE";
+  // Only admins can change a finalized session; nobody but an admin reviews their own check-in.
+  const canChange = (record: AttendanceRecord) => isAdmin || (!finalized && record.player.id !== user?.playerId);
 
   const setStatus = (record: AttendanceRecord, status: "APPROVED" | "REJECTED") => {
     const left = record.status === "PENDING" ? pending - 1 : pending;
@@ -76,58 +79,61 @@ export default function ReviewPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {SESSION_TYPE_LABELS[session.type]} · {formatWeekdayDate(session.startTime)}, {formatTime(session.startTime)}–{formatTime(session.endTime)}
+            {batch && ` · Batch ${batch} only`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {open && (
-            <>
-              <Button variant="outline" onClick={() => setShowQr(true)}>
-                <QrCode />
-                Show QR
-              </Button>
+        {isAdmin && (
+          <div className="flex flex-wrap gap-2">
+            {open && (
+              <>
+                <Button variant="outline" onClick={() => setShowQr(true)}>
+                  <QrCode />
+                  Show QR
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={end.isPending}
+                  onClick={() => end.mutate(id, { onSuccess: () => toast.success("Session ended"), onError: (err) => toast.error(errorMessage(err)) })}
+                >
+                  <Square />
+                  End session
+                </Button>
+              </>
+            )}
+            {!finalized && pending > 0 && (
               <Button
                 variant="outline"
-                disabled={end.isPending}
-                onClick={() => end.mutate(id, { onSuccess: () => toast.success("Session ended"), onError: (err) => toast.error(errorMessage(err)) })}
+                disabled={approveAll.isPending}
+                onClick={() =>
+                  approveAll.mutate(id, {
+                    onSuccess: () => toast.success(`Approved ${pending} record${pending === 1 ? "" : "s"}`),
+                    onError: (err) => toast.error(errorMessage(err)),
+                  })
+                }
               >
-                <Square />
-                End session
+                <CheckCheck />
+                Approve all remaining ({pending})
               </Button>
-            </>
-          )}
-          {!finalized && pending > 0 && (
-            <Button
-              variant="outline"
-              disabled={approveAll.isPending}
-              onClick={() =>
-                approveAll.mutate(id, {
-                  onSuccess: () => toast.success(`Approved ${pending} record${pending === 1 ? "" : "s"}`),
-                  onError: (err) => toast.error(errorMessage(err)),
-                })
-              }
-            >
-              <CheckCheck />
-              Approve all remaining ({pending})
-            </Button>
-          )}
-          {!finalized && (
-            <Button disabled={session.status !== "ENDED" || pending > 0} onClick={() => setConfirmFinalize(true)}>
-              <Lock />
-              Finalize
-            </Button>
-          )}
-        </div>
+            )}
+            {!finalized && (
+              <Button disabled={session.status !== "ENDED" || pending > 0} onClick={() => setConfirmFinalize(true)}>
+                <Lock />
+                Finalize
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {!finalized && (open || pending > 0) && (
         <p className="text-sm text-muted-foreground">
           {open
             ? "Check-in is open. Players' confirmations appear here automatically. You can approve them now or after the session ends."
-            : `Approve or reject each of the ${pending} pending check-in${pending === 1 ? "" : "s"}, then finalize.`}
+            : `Approve or reject each of the ${pending} pending check-in${pending === 1 ? "" : "s"}${isAdmin ? ", then finalize" : ""}.`}
         </p>
       )}
 
-      {!finalized && !open && pending === 0 && (
+      {isAdmin && !finalized && !open && pending === 0 && (
         <div className="flex flex-col gap-3 rounded-xl border border-status-good/40 bg-status-good/10 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2 text-sm">
             <CheckCheck className="mt-0.5 size-4 shrink-0 text-status-good" />
@@ -145,7 +151,9 @@ export default function ReviewPage() {
 
       {finalized && (
         <p className="text-sm text-muted-foreground">
-          This session counts towards attendance stats. Changing a record here updates them straight away.
+          {isAdmin
+            ? "This session counts towards attendance stats. Changing a record here updates them straight away."
+            : "This session is finalized. Ask an admin if a record needs correcting."}
         </p>
       )}
 
@@ -167,11 +175,15 @@ export default function ReviewPage() {
             <CardTitle>Players</CardTitle>
             <CardDescription>{records.length} record{records.length === 1 ? "" : "s"}</CardDescription>
           </div>
-          <ManualAdd sessionId={id} existing={records} />
+          {isAdmin && <ManualAdd sessionId={id} existing={records} />}
         </CardHeader>
         <CardContent>
           {records.length === 0 ? (
-            <EmptyState icon={ScanLine} title="No check-ins yet" description="Scans show up here as players check in." />
+            <EmptyState
+              icon={ScanLine}
+              title="No check-ins yet"
+              description={batch ? `Scans from batch ${batch} show up here as players check in.` : "Scans show up here as players check in."}
+            />
           ) : (
             <ul className="flex flex-col divide-y">
               {records.map((r) => (
@@ -191,13 +203,14 @@ export default function ReviewPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <AttendanceStatusBadge status={r.status} />
-                    {r.status !== "APPROVED" && (
+                    {!isAdmin && r.player.id === user?.playerId && <span className="text-xs text-muted-foreground">You</span>}
+                    {canChange(r) && r.status !== "APPROVED" && (
                       <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => setStatus(r, "APPROVED")} aria-label={`Approve ${r.player.name}`}>
                         <Check />
                         Approve
                       </Button>
                     )}
-                    {r.status !== "REJECTED" && r.status !== "ABSENT" && (
+                    {canChange(r) && r.status !== "REJECTED" && r.status !== "ABSENT" && (
                       <Button size="sm" variant="ghost" disabled={review.isPending} onClick={() => setStatus(r, "REJECTED")} aria-label={`Reject ${r.player.name}`}>
                         <X />
                         Reject

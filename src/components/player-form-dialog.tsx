@@ -28,6 +28,8 @@ const schema = z.object({
     .trim()
     .refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) <= 999), "Enter a number from 0 to 999"),
   position: z.string(),
+  heightCm: z.string().refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) >= 100 && Number(v) <= 230), "Enter 100–230 cm"),
+  weightKg: z.string().refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) >= 30 && Number(v) <= 180), "Enter 30–180 kg"),
   birthday: z.string(),
   batch: z.string().trim(),
   department: z.string().trim(),
@@ -45,6 +47,8 @@ function defaults(player?: Player): Values {
     indexNo: player?.indexNo ?? "",
     jerseyNumber: player?.jerseyNumber?.toString() ?? "",
     position: player?.position ?? "",
+    heightCm: player?.heightCm?.toString() ?? "",
+    weightKg: player?.weightKg?.toString() ?? "",
     birthday: toDateInput(player?.birthday),
     batch: player?.batch ?? "",
     department: player?.department ?? "",
@@ -164,6 +168,8 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
                   </option>
                 ))}
               </SelectField>
+              <TextField id="heightCm" label="Height (cm)" inputMode="numeric" error={e.heightCm} {...register("heightCm")} />
+              <TextField id="weightKg" label="Weight (kg)" inputMode="numeric" error={e.weightKg} {...register("weightKg")} />
               <TextField id="birthday" label="Birthday" type="date" error={e.birthday} {...register("birthday")} />
               <TextField id="batch" label="Batch" placeholder="e.g. 22" error={e.batch} {...register("batch")} />
               <TextField id="contactNo" label="Contact number" type="tel" error={e.contactNo} {...register("contactNo")} />

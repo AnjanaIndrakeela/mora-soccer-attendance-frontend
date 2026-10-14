@@ -1,4 +1,4 @@
-export type Role = "ADMIN" | "PLAYER";
+export type Role = "ADMIN" | "MANAGER" | "PLAYER";
 export type SessionType = "PRACTICE" | "FITNESS" | "MATCH_PREP" | "OTHER";
 export type SessionStatus = "SCHEDULED" | "ACTIVE" | "ENDED" | "FINALIZED";
 export type AttendanceStatus = "PENDING" | "APPROVED" | "REJECTED" | "ABSENT";
@@ -19,7 +19,7 @@ export interface User {
   playerId: string | null;
   playerConfirmedAt: string | null;
   createdAt: string;
-  player: PlayerSummary | null;
+  player: (PlayerSummary & { batch: string | null }) | null;
 }
 
 export interface AttendanceSummary {
@@ -45,6 +45,8 @@ export interface PointsRules {
 
 export interface Player extends PlayerSummary {
   position: string | null;
+  heightCm: number | null;
+  weightKg: number | null;
   batch: string | null;
   department: string | null;
   faculty: string | null;
@@ -72,6 +74,9 @@ export interface PlayerMatch {
 }
 
 export interface PlayerDetail extends Player {
+  isManager: boolean;
+  /** Only present for admins; null when nobody has signed up with this roster entry. */
+  account?: { id: string; email: string; role: Role; confirmed: boolean } | null;
   matchHistory: PlayerMatch[];
   recentAttendance: {
     id: string;
