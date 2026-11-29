@@ -54,7 +54,7 @@ function NavLinks({ onNavigate, className, role }: { onNavigate?: () => void; cl
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+              "relative flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
               active
                 ? "bg-white/10 text-white after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand-gradient"
                 : "text-white/70 hover:bg-white/5 hover:text-white",
@@ -86,7 +86,7 @@ function UserMenu({ user }: { user: User }) {
         aria-label="Account menu"
       >
         <PlayerAvatar player={{ name, profilePicUrl: user.player?.profilePicUrl ?? null }} size="sm" />
-        <span className="hidden max-w-32 truncate text-sm sm:inline">{name}</span>
+        <span className="hidden max-w-32 truncate text-sm sm:inline xl:hidden 2xl:inline">{name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
@@ -142,10 +142,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh flex-1 flex-col bg-background bg-app-glow bg-fixed">
       {/* Charcoal brand bar with a teal gradient hairline, in both themes. */}
       <header className="sticky top-0 z-40 bg-navy-gradient text-white shadow-lg shadow-navy/20 after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-linear-to-r after:from-transparent after:via-brand/70 after:to-transparent">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 2xl:max-w-[96rem]">
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger
-              render={<Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white md:hidden" />}
+              render={<Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white xl:hidden" />}
               aria-label="Open navigation"
             >
               <Menu />
@@ -160,13 +160,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </SheetContent>
           </Sheet>
 
-          <Link href="/dashboard" aria-label="Mora Football dashboard">
-            <BrandMark size={28} wordmarkClassName="hidden text-xs text-white lg:inline" />
+          <Link href="/dashboard" aria-label="Mora Football dashboard" className="shrink-0">
+            <BrandMark size={28} className="shrink-0" wordmarkClassName="hidden text-xs whitespace-nowrap text-white sm:inline xl:hidden 2xl:inline" />
           </Link>
 
-          <NavLinks role={user?.role} className="ml-4 hidden items-center gap-1 md:flex" />
+          <NavLinks role={user?.role} className="ml-2 hidden min-w-0 items-center gap-0.5 xl:flex" />
 
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             {user?.playerId && user.playerConfirmedAt && <NotificationBell />}
             {user?.role !== "PLAYER" && <ThemeToggle className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white" />}
             {user?.role === "PLAYER" ? (
