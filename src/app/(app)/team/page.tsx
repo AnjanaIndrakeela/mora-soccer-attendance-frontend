@@ -1,14 +1,14 @@
 "use client";
 
-import { Check, Search, UserPlus, Users, X } from "lucide-react";
+import { Search, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
-import { toast } from "sonner";
 import { useCurrentUser } from "@/components/app-shell";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { PlayerAvatar } from "@/components/player-avatar";
+import { PendingClaims } from "@/components/pending-claims";
 import { PlayerFormDialog } from "@/components/player-form-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { errorMessage } from "@/lib/api";
-import { formatDate, formatPercent } from "@/lib/format";
-import { usePendingClaims, usePlayers, useResolveClaim } from "@/lib/queries";
+import { formatPercent } from "@/lib/format";
+import { usePlayers } from "@/lib/queries";
 
 export default function TeamPage() {
   const { isAdmin } = useCurrentUser();
@@ -142,57 +141,6 @@ function PlayerTable({ players, ranked }: { players: NonNullable<ReturnType<type
         ))}
       </TableBody>
     </Table>
-  );
-}
-
-function PendingClaims() {
-  const pending = usePendingClaims();
-  const resolve = useResolveClaim();
-  if (!pending.data?.length) return null;
-
-  const act = (userId: string, approve: boolean, name: string) =>
-    resolve.mutate(
-      { userId, approve },
-      {
-        onSuccess: () => toast.success(approve ? `Confirmed ${name}` : `Rejected sign-up for ${name}`),
-        onError: (err) => toast.error(errorMessage(err)),
-      },
-    );
-
-  return (
-    <Card id="pending" className="ring-status-warning/50">
-      <CardHeader>
-        <CardTitle>Pending sign-ups</CardTitle>
-        <CardDescription>These accounts claimed a roster entry. Confirm them so they can check in to sessions.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col divide-y">
-        {pending.data.map((claim) => (
-          <div key={claim.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            <div className="flex items-center gap-3">
-              <PlayerAvatar player={claim.player} />
-              <div>
-                <div className="font-medium">
-                  {claim.player.name} <span className="text-muted-foreground">· {claim.player.indexNo}</span>
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {claim.email} · signed up {formatDate(claim.createdAt)}
-                </div>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={resolve.isPending} onClick={() => act(claim.id, false, claim.player.name)}>
-                <X />
-                Reject
-              </Button>
-              <Button size="sm" disabled={resolve.isPending} onClick={() => act(claim.id, true, claim.player.name)}>
-                <Check />
-                Confirm
-              </Button>
-            </div>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
   );
 }
 

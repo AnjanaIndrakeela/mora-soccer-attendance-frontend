@@ -1,11 +1,12 @@
 "use client";
 
-import { BarChart3, CalendarDays, LayoutDashboard, LogOut, Medal, Menu, Trophy, UserRound, Users } from "lucide-react";
+import { BarChart3, CalendarDays, Inbox, LayoutDashboard, LogOut, Medal, Menu, Trophy, UserRound, Users, ClipboardList, Target } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 import { BrandMark } from "@/components/brand-mark";
+import { NotificationBell } from "@/components/notification-bell";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,23 +22,30 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ApiError } from "@/lib/api";
-import { useLogout, useMe } from "@/lib/queries";
+import { useApprovalCount, useLogout, useMe } from "@/lib/queries";
 import type { User } from "@/lib/types";
+
+const ROLE_LABELS: Record<User["role"], string> = { ADMIN: "Admin", MANAGER: "Manager", PLAYER: "Player" };
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/team", label: "Team", icon: Users },
+  { href: "/approvals", label: "Approvals", icon: Inbox },
   { href: "/sessions", label: "Sessions", icon: CalendarDays },
   { href: "/tournaments", label: "Tournaments", icon: Trophy },
   { href: "/points", label: "Points", icon: Medal },
+  { href: "/squad", label: "Squad", icon: ClipboardList },
+  { href: "/set-pieces", label: "Set pieces", icon: Target },
   { href: "/progress", label: "Progress", icon: BarChart3 },
 ];
 
-function NavLinks({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
+function NavLinks({ onNavigate, className, role }: { onNavigate?: () => void; className?: string; role?: User["role"] }) {
   const pathname = usePathname();
+  const links = role === undefined ? [] : role === "PLAYER" ? [{ ...NAV[0]!, label: "Home" }] : NAV;
+  const waiting = useApprovalCount(role === "ADMIN" || role === "MANAGER").data?.total ?? 0;
   return (
     <nav className={className}>
-      {NAV.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
@@ -46,7 +54,7 @@ function NavLinks({ onNavigate, className }: { onNavigate?: () => void; classNam
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+              "relative flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
               active
                 ? "bg-white/10 text-white after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand-gradient"
                 : "text-white/70 hover:bg-white/5 hover:text-white",
@@ -54,6 +62,11 @@ function NavLinks({ onNavigate, className }: { onNavigate?: () => void; classNam
           >
             <Icon className={cn("size-4", active && "text-brand")} />
             {label}
+            {href === "/approvals" && waiting > 0 && (
+              <span className="rounded-full bg-destructive px-1.5 text-[10px] leading-4 font-semibold text-white" aria-label={`${waiting} waiting`}>
+                {waiting > 99 ? "99+" : waiting}
+              </span>
+            )}
           </Link>
         );
       })}
@@ -73,13 +86,16 @@ function UserMenu({ user }: { user: User }) {
         aria-label="Account menu"
       >
         <PlayerAvatar player={{ name, profilePicUrl: user.player?.profilePicUrl ?? null }} size="sm" />
-        <span className="hidden max-w-32 truncate text-sm sm:inline">{name}</span>
+        <span className="hidden max-w-32 truncate text-sm sm:inline xl:hidden 2xl:inline">{name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>
             <div className="truncate text-sm font-medium text-foreground">{user.email}</div>
-            <div className="text-xs">{user.role === "ADMIN" ? "Admin" : "Player"}</div>
+            <div className="text-xs">
+              {ROLE_LABELS[user.role]}
+              {user.role === "MANAGER" && user.player?.batch && ` · Batch ${user.player.batch}`}
+            </div>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
@@ -103,6 +119,7 @@ function UserMenu({ user }: { user: User }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const me = useMe();
   const logout = useLogout();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -115,15 +132,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [unauthorized]);
 
   const user = me.data;
+  const playerOutsideAttendance = user?.role === "PLAYER" && pathname !== "/dashboard";
+
+  useEffect(() => {
+    if (playerOutsideAttendance) router.replace("/dashboard");
+  }, [playerOutsideAttendance, router]);
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background bg-app-glow bg-fixed">
-      {/* Navy brand bar with a gold gradient hairline, in both themes. */}
+      {/* Charcoal brand bar with a teal gradient hairline, in both themes. */}
       <header className="sticky top-0 z-40 bg-navy-gradient text-white shadow-lg shadow-navy/20 after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-linear-to-r after:from-transparent after:via-brand/70 after:to-transparent">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 2xl:max-w-[96rem]">
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger
-              render={<Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white md:hidden" />}
+              render={<Button variant="ghost" size="icon" className="text-white hover:bg-white/10 hover:text-white xl:hidden" />}
               aria-label="Open navigation"
             >
               <Menu />
@@ -134,31 +156,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <BrandMark size={28} wordmarkClassName="text-white" />
                 </SheetTitle>
               </SheetHeader>
-              <NavLinks onNavigate={() => setMenuOpen(false)} className="flex flex-col gap-1 px-2" />
+              <NavLinks role={user?.role} onNavigate={() => setMenuOpen(false)} className="flex flex-col gap-1 px-2" />
             </SheetContent>
           </Sheet>
 
-          <Link href="/dashboard" aria-label="Mora Football dashboard">
-            <BrandMark size={28} wordmarkClassName="hidden text-xs text-white lg:inline" />
+          <Link href="/dashboard" aria-label="Mora Football dashboard" className="shrink-0">
+            <BrandMark size={28} className="shrink-0" wordmarkClassName="hidden text-xs whitespace-nowrap text-white sm:inline xl:hidden 2xl:inline" />
           </Link>
 
-          <NavLinks className="ml-4 hidden items-center gap-1 md:flex" />
+          <NavLinks role={user?.role} className="ml-2 hidden min-w-0 items-center gap-0.5 xl:flex" />
 
-          <div className="ml-auto flex items-center gap-1">
-            <ThemeToggle className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white" />
-            {user ? <UserMenu user={user} /> : <Skeleton className="size-8 rounded-full bg-white/10" />}
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {user?.playerId && user.playerConfirmedAt && <NotificationBell />}
+            {user?.role !== "PLAYER" && <ThemeToggle className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white" />}
+            {user?.role === "PLAYER" ? (
+              <Button variant="ghost" className="gap-2 text-white hover:bg-white/10 hover:text-white" onClick={() => logout.mutate(undefined, { onSettled: () => router.replace("/login") })}>
+                <LogOut className="size-4" /> Log out
+              </Button>
+            ) : user ? <UserMenu user={user} /> : <Skeleton className="size-8 rounded-full bg-white/10" />}
           </div>
         </div>
       </header>
 
-      {user?.role === "PLAYER" && user.playerId && !user.playerConfirmedAt && (
-        <div className="border-b border-status-warning/40 bg-status-warning/15 px-4 py-2 text-center text-sm">
-          Your account is waiting for an admin to confirm your roster entry. You can check in to sessions once it&apos;s confirmed.
-        </div>
-      )}
-
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
-        {me.isPending || unauthorized ? <ShellSkeleton /> : children}
+        {me.isPending || unauthorized || playerOutsideAttendance ? <ShellSkeleton /> : children}
       </main>
     </div>
   );
@@ -181,5 +202,8 @@ function ShellSkeleton() {
 /** Current user from the cached /auth/me query (the shell guarantees it is loaded). */
 export function useCurrentUser() {
   const { data } = useMe();
-  return { user: data, isAdmin: data?.role === "ADMIN" };
+  const isAdmin = data?.role === "ADMIN";
+  // Admins only make confirmed players managers; the check guards against stale data.
+  const isManager = data?.role === "MANAGER" && Boolean(data.playerConfirmedAt);
+  return { user: data, isAdmin, isManager, canReview: isAdmin || isManager };
 }

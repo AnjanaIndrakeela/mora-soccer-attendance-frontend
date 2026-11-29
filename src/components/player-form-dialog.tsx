@@ -12,11 +12,15 @@ import { PlayerAvatar } from "@/components/player-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
-import { toDateInput } from "@/lib/format";
+import { FOOTBALL_POSITIONS, toDateInput } from "@/lib/format";
 import { useSavePlayer } from "@/lib/queries";
 import type { Player } from "@/lib/types";
 
-const POSITIONS = ["Goalkeeper", "Defender", "Midfielder", "Forward"];
+// Position codes match sign-up and the squad planner; the older broad labels stay selectable for existing entries.
+const POSITIONS: { value: string; label: string }[] = [
+  ...FOOTBALL_POSITIONS,
+  ...["Goalkeeper", "Defender", "Midfielder", "Forward"].map((p) => ({ value: p, label: p })),
+];
 const MAX_BYTES = 2 * 1024 * 1024;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -28,6 +32,8 @@ const schema = z.object({
     .trim()
     .refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) <= 999), "Enter a number from 0 to 999"),
   position: z.string(),
+  heightCm: z.string().refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) >= 100 && Number(v) <= 230), "Enter 100–230 cm"),
+  weightKg: z.string().refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) >= 30 && Number(v) <= 180), "Enter 30–180 kg"),
   birthday: z.string(),
   batch: z.string().trim(),
   department: z.string().trim(),
@@ -45,6 +51,8 @@ function defaults(player?: Player): Values {
     indexNo: player?.indexNo ?? "",
     jerseyNumber: player?.jerseyNumber?.toString() ?? "",
     position: player?.position ?? "",
+    heightCm: player?.heightCm?.toString() ?? "",
+    weightKg: player?.weightKg?.toString() ?? "",
     birthday: toDateInput(player?.birthday),
     batch: player?.batch ?? "",
     department: player?.department ?? "",
@@ -159,11 +167,13 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
               <SelectField id="position" label="Position" error={e.position} {...register("position")}>
                 <option value="">Not set</option>
                 {POSITIONS.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
+                  <option key={p.value} value={p.value}>
+                    {p.label}
                   </option>
                 ))}
               </SelectField>
+              <TextField id="heightCm" label="Height (cm)" inputMode="numeric" error={e.heightCm} {...register("heightCm")} />
+              <TextField id="weightKg" label="Weight (kg)" inputMode="numeric" error={e.weightKg} {...register("weightKg")} />
               <TextField id="birthday" label="Birthday" type="date" error={e.birthday} {...register("birthday")} />
               <TextField id="batch" label="Batch" placeholder="e.g. 22" error={e.batch} {...register("batch")} />
               <TextField id="contactNo" label="Contact number" type="tel" error={e.contactNo} {...register("contactNo")} />

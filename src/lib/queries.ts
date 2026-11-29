@@ -3,11 +3,15 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, qs } from "./api";
 import type {
+  Approvals,
+  AppNotification,
   AttendanceRecord,
   AttendanceStatus,
   DashboardStats,
   Match,
   MatchReport,
+  MyHome,
+  MyProfile,
   PendingClaim,
   Player,
   PlayerDetail,
@@ -15,6 +19,7 @@ import type {
   PointsRules,
   ProgressStats,
   Session,
+  SessionBatchLists,
   SessionQr,
   SessionStatus,
   Tournament,
@@ -30,12 +35,107 @@ export const keys = {
   tournaments: ["tournaments"] as const,
   matches: ["matches"] as const,
   stats: ["stats"] as const,
+  myProfile: ["me", "profile"] as const,
+  myHome: ["me", "home"] as const,
+  notifications: ["me", "notifications"] as const,
+  approvals: ["approvals"] as const,
 };
 
 /** Invalidates several query families after a mutation. */
 function useInvalidate() {
   const client = useQueryClient();
   return (...families: QueryKey[]) => Promise.all(families.map((queryKey) => client.invalidateQueries({ queryKey })));
+}
+
+// ---------- The signed-in player ----------
+
+export function useMyProfile(enabled = true) {
+  return useQuery({ queryKey: keys.myProfile, queryFn: () => api<MyProfile>("/me/profile"), enabled });
+}
+
+/** Refetches every minute so session statuses and new notifications show up without a reload. */
+export function useMyHome(enabled = true) {
+  return useQuery({ queryKey: keys.myHome, queryFn: () => api<MyHome>("/me/home"), enabled, refetchInterval: 60_000 });
+}
+
+export function useNotifications(enabled = true) {
+  return useQuery({
+    queryKey: keys.notifications,
+    queryFn: () => api<{ items: AppNotification[]; unread: number }>("/me/notifications"),
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useMarkNotificationsRead() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    /** One notification, or all of them when no id is given. */
+    mutationFn: (id?: string) =>
+      api<void>(id ? `/me/notifications/${id}/read` : "/me/notifications/read-all", { method: "POST" }),
+    onSuccess: () => invalidate(keys.notifications, keys.myHome),
+  });
+}
+
+// ---------- Approvals ----------
+
+/** Admin: everything waiting. Manager: their own requests, batch lists and batch sign-ups. */
+export function useApprovals(enabled = true) {
+  return useQuery({ queryKey: keys.approvals, queryFn: () => api<Approvals>("/approvals"), enabled, refetchInterval: 60_000 });
+}
+
+/** The number shown on the Approvals tab. */
+export function useApprovalCount(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.approvals, "count"],
+    queryFn: () => api<{ total: number }>("/approvals/count"),
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
+/** Admin approves or rejects (with a reason) a manager's session or match request. */
+export function useDecideRequest() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ kind, id, approve, reason }: { kind: "session" | "match"; id: string; approve: boolean; reason?: string }) =>
+      api<unknown>(`/${kind === "session" ? "sessions" : "matches"}/${id}/${approve ? "approve" : "reject"}`, {
+        method: "POST",
+        body: approve ? undefined : { reason },
+      }),
+    onSuccess: () => invalidate(keys.approvals, keys.sessions, keys.matches, keys.tournaments, keys.stats),
+  });
+}
+
+/** A manager withdraws their own session or match request. */
+export function useWithdrawRequest() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ kind, id }: { kind: "session" | "match"; id: string }) =>
+      api<void>(`/${kind === "session" ? "sessions" : "matches"}/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidate(keys.approvals),
+  });
+}
+
+export function useBatchLists(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...keys.sessions, sessionId, "batch-lists"],
+    queryFn: () => api<SessionBatchLists>(`/sessions/${sessionId}/batch-lists`),
+    enabled,
+  });
+}
+
+/** Manager sends their batch list; admin approves (`batch`) or sends it back (`batch` + `note`). */
+export function useBatchListAction(sessionId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (action: { kind: "submit" } | { kind: "approve"; batch: string } | { kind: "reject"; batch: string; note: string }) =>
+      api<{ sessionFinalized?: boolean; absentMarked?: number }>(`/sessions/${sessionId}/batch-lists/${action.kind}`, {
+        method: "POST",
+        body: action.kind === "submit" ? undefined : action.kind === "approve" ? { batch: action.batch } : { batch: action.batch, note: action.note },
+      }),
+    onSuccess: () => invalidate(keys.sessions, keys.approvals, keys.stats, keys.players),
+  });
 }
 
 // ---------- Auth ----------
@@ -63,7 +163,31 @@ export function useLogin() {
 export function useRegister() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { email: string; password: string; indexNo: string }) => api<{ user: User }>("/auth/register", { body }),
+    /** Multipart: profile fields plus the photo as `profilePic`. */
+    mutationFn: (form: FormData) => api<{ user: User }>("/auth/register", { body: form }),
+    onSuccess: ({ user }) => {
+      client.clear();
+      client.setQueryData(keys.me, user);
+    },
+  });
+}
+
+export function useGoogleLogin() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { credential: string }) => api<{ user: User }>("/auth/google", { body }),
+    onSuccess: ({ user }) => {
+      client.clear();
+      client.setQueryData(keys.me, user);
+    },
+  });
+}
+
+export function useGoogleRegister() {
+  const client = useQueryClient();
+  return useMutation({
+    /** Multipart: the Google credential, profile fields and the photo as `profilePic`. */
+    mutationFn: (form: FormData) => api<{ user: User }>("/auth/google/register", { body: form }),
     onSuccess: ({ user }) => {
       client.clear();
       client.setQueryData(keys.me, user);
@@ -136,7 +260,18 @@ export function useResolveClaim() {
   return useMutation({
     mutationFn: ({ userId, approve }: { userId: string; approve: boolean }) =>
       approve ? api<void>(`/users/${userId}/confirm`, { method: "POST" }) : api<void>(`/users/${userId}`, { method: "DELETE" }),
-    onSuccess: () => invalidate(keys.pendingClaims),
+    // Confirming a self-registered player adds them to the roster.
+    onSuccess: () => invalidate(keys.pendingClaims, keys.players, keys.stats, keys.approvals),
+  });
+}
+
+/** Admin promotes a player to batch manager, or back. */
+export function useSetUserRole() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: "PLAYER" | "MANAGER" }) =>
+      api<void>(`/users/${userId}/role`, { method: "PATCH", body: { role } }),
+    onSuccess: () => invalidate(keys.players),
   });
 }
 
@@ -161,9 +296,11 @@ export interface SessionInput {
 export function useSaveSession(id?: string) {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (body: SessionInput) =>
+    // Edits may send only the changed fields.
+    mutationFn: (body: SessionInput | Partial<SessionInput>) =>
       api<Session>(id ? `/sessions/${id}` : "/sessions", { method: id ? "PATCH" : "POST", body: { ...body } }),
-    onSuccess: () => invalidate(keys.sessions),
+    // A new date moves the session in the trend and progress stats.
+    onSuccess: () => (id ? invalidate(keys.sessions, keys.stats, keys.players, keys.approvals) : invalidate(keys.sessions, keys.approvals)),
   });
 }
 
@@ -184,10 +321,12 @@ export function useSessionQr(id: string | null) {
   });
 }
 
-export function useSessionAttendance(id: string) {
+export function useSessionAttendance(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...keys.sessions, id, "attendance"],
-    queryFn: () => api<{ session: Session; records: AttendanceRecord[] }>(`/sessions/${id}/attendance`),
+    // `batch` is set for managers, who only see players from their own batch.
+    queryFn: () => api<{ session: Session; records: AttendanceRecord[]; batch: string | null }>(`/sessions/${id}/attendance`),
     // Scans keep arriving while the session is live.
     refetchInterval: 15 * 1000,
   });
@@ -301,11 +440,11 @@ export function useSaveMatch(id?: string) {
   return useMutation({
     mutationFn: ({ tournamentId, ...body }: MatchInput) =>
       id
-        ? api<Match>(`/matches/${id}`, { method: "PATCH", body: { ...body } })
+        ? api<Match>(`/matches/${id}`, { method: "PATCH", body: { ...body, ...(tournamentId !== undefined ? { tournamentId } : {}) } })
         : tournamentId
           ? api<Match>(`/tournaments/${tournamentId}/matches`, { body: { ...body } })
           : api<Match>("/matches", { body: { ...body } }),
-    onSuccess: () => invalidate(keys.tournaments, keys.matches, keys.stats),
+    onSuccess: () => invalidate(keys.tournaments, keys.matches, keys.stats, keys.approvals),
   });
 }
 

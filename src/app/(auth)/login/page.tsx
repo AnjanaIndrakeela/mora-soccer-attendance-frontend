@@ -9,9 +9,10 @@ import { cn } from "cn";
 import { z } from "zod";
 import { ErrorState } from "@/components/empty-state";
 import { TextField } from "@/components/form-fields";
+import { AuthDivider, GoogleSignInButton, googleSignInEnabled } from "@/components/google-sign-in-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
-import { useLogin } from "@/lib/queries";
+import { useGoogleLogin, useLogin } from "@/lib/queries";
 import { AuthCard } from "../auth-card";
 
 const schema = z.object({
@@ -29,15 +30,31 @@ function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const login = useLogin();
+  const googleLogin = useGoogleLogin();
   const { register, handleSubmit, formState } = useForm<Values>({ resolver: zodResolver(schema) });
 
-  const onSubmit = (values: Values) => login.mutate(values, { onSuccess: () => router.replace(next) });
+  const onSubmit = (values: Values) => {
+    googleLogin.reset();
+    login.mutate(values, { onSuccess: () => router.replace(next) });
+  };
+  const onGoogle = (credential: string) => {
+    login.reset();
+    googleLogin.mutate({ credential }, { onSuccess: () => router.replace(next) });
+  };
+  const error = login.error ?? googleLogin.error;
+  const pending = login.isPending || googleLogin.isPending;
 
   return (
     <AuthCard title="Welcome back" description="Log in to Mora Football">
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <FieldGroup>
-          {login.error && <ErrorState error={login.error} />}
+          {error && <ErrorState error={error} />}
+          {googleSignInEnabled && (
+            <>
+              <GoogleSignInButton text="signin_with" onCredential={onGoogle} disabled={pending} />
+              <AuthDivider />
+            </>
+          )}
           <TextField id="email" label="Email" type="email" autoComplete="email" error={formState.errors.email} {...register("email")} />
           <TextField
             id="password"
@@ -51,7 +68,7 @@ function LoginForm() {
             Forgot password?
           </Link>
           <div className="flex flex-col gap-2">
-            <Button type="submit" size="lg" disabled={login.isPending}>
+            <Button type="submit" size="lg" disabled={pending}>
               {login.isPending ? "Logging in…" : "Log in"}
             </Button>
             <Link

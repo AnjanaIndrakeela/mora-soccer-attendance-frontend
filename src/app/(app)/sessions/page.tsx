@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, CalendarX, ClipboardCheck, MoreHorizontal, QrCode, Square, Trash2 } from "lucide-react";
+import { CalendarPlus, CalendarX, ClipboardCheck, MoreHorizontal, Pencil, QrCode, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { QrDialog } from "@/components/qr-dialog";
 import { SessionFormDialog } from "@/components/session-form-dialog";
 import { SessionStatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   DropdownMenu,
@@ -28,10 +28,13 @@ import { useDeleteSession, useSessionAction, useSessions } from "@/lib/queries";
 import type { Session } from "@/lib/types";
 
 export default function SessionsPage() {
-  const { isAdmin } = useCurrentUser();
+  const { isAdmin, isManager } = useCurrentUser();
   const [limit, setLimit] = useState(10);
   const sessions = useSessions({ limit });
   const [creating, setCreating] = useState(false);
+  // Kept after closing so the dialog doesn't flip to "Create" during its exit animation.
+  const [editing, setEditing] = useState<Session | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [qrFor, setQrFor] = useState<{ session: Session; justCreated: boolean } | null>(null);
   const [ending, setEnding] = useState<Session | null>(null);
   const [deleting, setDeleting] = useState<Session | null>(null);
@@ -41,13 +44,22 @@ export default function SessionsPage() {
   return (
     <>
       <PageHeader title="Sessions" description="Training sessions and QR check-in.">
-        {isAdmin && (
+        {(isAdmin || isManager) && (
           <Button onClick={() => setCreating(true)}>
             <CalendarPlus />
-            Create session
+            {isAdmin ? "Create session" : "Request session"}
           </Button>
         )}
       </PageHeader>
+      {isManager && (
+        <p className="-mt-3 text-sm text-muted-foreground">
+          Sessions you request appear here once the admin approves them. Track your requests on the{" "}
+          <Link href="/approvals" className="text-foreground underline underline-offset-4">
+            Approvals
+          </Link>{" "}
+          page.
+        </p>
+      )}
 
       <Card>
         <CardHeader>
@@ -76,7 +88,7 @@ export default function SessionsPage() {
                     <TableHead>Type</TableHead>
                     <TableHead className="text-right">Attendance</TableHead>
                     <TableHead>Status</TableHead>
-                    {isAdmin && <TableHead className="w-10" />}
+                    {(isAdmin || isManager) && <TableHead className="w-10" />}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -103,7 +115,28 @@ export default function SessionsPage() {
                       </TableCell>
                       {isAdmin && (
                         <TableCell>
-                          <SessionActions session={s} onQr={() => setQrFor({ session: s, justCreated: false })} onEnd={() => setEnding(s)} onDelete={() => setDeleting(s)} />
+                          <SessionActions
+                            session={s}
+                            onQr={() => setQrFor({ session: s, justCreated: false })}
+                            onEdit={() => {
+                              setEditing(s);
+                              setEditOpen(true);
+                            }}
+                            onEnd={() => setEnding(s)}
+                            onDelete={() => setDeleting(s)}
+                          />
+                        </TableCell>
+                      )}
+                      {isManager && (
+                        <TableCell>
+                          <Link
+                            href={`/sessions/${s.id}/review`}
+                            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                            aria-label={s.status === "FINALIZED" ? "View attendance" : "Review attendance"}
+                            title={s.status === "FINALIZED" ? "View attendance" : "Review attendance"}
+                          >
+                            <ClipboardCheck />
+                          </Link>
                         </TableCell>
                       )}
                     </TableRow>
@@ -120,9 +153,11 @@ export default function SessionsPage() {
         </CardContent>
       </Card>
 
+      {isManager && <SessionFormDialog open={creating} onOpenChange={setCreating} />}
       {isAdmin && (
         <>
           <SessionFormDialog open={creating} onOpenChange={setCreating} onCreated={(session) => setQrFor({ session, justCreated: true })} />
+          <SessionFormDialog open={editOpen} onOpenChange={setEditOpen} session={editing} />
           <QrDialog
             session={qrFor?.session ?? null}
             title={qrFor?.justCreated ? "Session created: share the QR code" : undefined}
@@ -171,7 +206,19 @@ export default function SessionsPage() {
   );
 }
 
-function SessionActions({ session, onQr, onEnd, onDelete }: { session: Session; onQr: () => void; onEnd: () => void; onDelete: () => void }) {
+function SessionActions({
+  session,
+  onQr,
+  onEdit,
+  onEnd,
+  onDelete,
+}: {
+  session: Session;
+  onQr: () => void;
+  onEdit: () => void;
+  onEnd: () => void;
+  onDelete: () => void;
+}) {
   const open = session.status === "SCHEDULED" || session.status === "ACTIVE";
   return (
     <DropdownMenu>
@@ -189,6 +236,12 @@ function SessionActions({ session, onQr, onEnd, onDelete }: { session: Session; 
           <DropdownMenuItem onClick={onEnd}>
             <Square />
             End session
+          </DropdownMenuItem>
+        )}
+        {session.status !== "FINALIZED" && (
+          <DropdownMenuItem onClick={onEdit}>
+            <Pencil />
+            Edit details
           </DropdownMenuItem>
         )}
         <DropdownMenuItem render={<Link href={`/sessions/${session.id}/review`} />}>

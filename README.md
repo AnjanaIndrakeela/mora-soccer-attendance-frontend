@@ -1,6 +1,6 @@
 # Mora Football — Frontend
 
-Web app for the Mora Football team attendance system: QR check-in, admin review, squad stats, tournaments and matches. Built with Next.js 16 (App Router), TypeScript, Tailwind CSS v4 and shadcn/ui. The API lives in the separate `Mora Soccer-Backend` repository.
+Web app for the Mora Football team attendance system: QR check-in, admin and manager review, squad stats, tournaments, match reports and explainable rule-based squad recommendations. Built with Next.js 16 (App Router), TypeScript, Tailwind CSS v4 and shadcn/ui. The API lives in the separate `Mora Soccer-Backend` repository.
 
 ## Tech stack
 
@@ -34,6 +34,7 @@ The backend's `CLIENT_URL` must be this app's URL: it is used for CORS, QR-code 
 | Variable | Description |
 | --- | --- |
 | `BACKEND_URL` | Backend base URL that `/api/*` is proxied to. **Read at build time**, so rebuild after changing it. |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | OAuth 2.0 Web client ID for "Sign in with Google" (same value as the backend's `GOOGLE_CLIENT_ID`). Read at build time; the Google buttons are hidden when unset. |
 | `NEXT_PUBLIC_TEAM_TIMEZONE` | Team timezone (default `Asia/Colombo`). Times are stored in UTC and shown in this zone. |
 | `ALLOWED_DEV_ORIGINS` | Dev only. This computer's LAN IP, so phones can use the dev server (see below). |
 
@@ -41,21 +42,33 @@ The backend's `CLIENT_URL` must be this app's URL: it is used for CORS, QR-code 
 
 - **API proxy.** [next.config.ts](next.config.ts) rewrites `/api/*` to the backend, so the browser only ever talks to this origin. The backend's httpOnly `token` cookie is therefore first-party (`SameSite=Lax`), and [src/proxy.ts](src/proxy.ts) (Next 16's name for middleware) can see it to redirect logged-out users to `/login`. The check is optimistic; the backend verifies the JWT on every request.
 - **Data fetching.** All API calls go through [src/lib/api.ts](src/lib/api.ts). [src/lib/queries.ts](src/lib/queries.ts) has one TanStack Query hook per resource; mutations invalidate the related queries (e.g. finalizing a session refreshes sessions, players and stats).
-- **Roles.** Admins see create/edit/review actions. Players get read-only pages plus their own profile; other players' birthday, contact number and index number are never sent to them.
-- **QR check-in.** Creating a session opens its QR code straight away, with Download, Share (the device share sheet: WhatsApp, email, …), Copy link and Full screen. The code encodes `CLIENT_URL/attend/{sessionId}?t={token}`. Scanning opens the mobile-first `/attend` page (via login if needed), which shows the session and a **Confirm my attendance** button. The check-in is then `PENDING` until an admin approves it on the review page; finalizing the session updates attendance across the site.
+- **Roles.** Admins manage the roster and sessions. Managers review attendance for their batch. Players only submit attendance through the session's Google Form; they do not browse team or performance data and do not need a system login.
+- **Google Form attendance.** An admin opens the session QR dialog to create a dedicated form. Each form has exactly three questions: index number, a Present/Absent dropdown, and an optional special note. The session is tied to the form ID, so no session question is needed. The QR and copied link pass through a public access gate that opens the form at 30 minutes before the session and closes access 15 minutes after it ends. Submissions appear as pending records in the existing review page; approval adds them to attendance totals.
 
 ## Routes
 
 | Route | Who | What |
 | --- | --- | --- |
 | `/login`, `/register`, `/forgot-password`, `/reset-password` | Everyone | Auth. Sign-up requires an index number already on the roster. |
-| `/dashboard` | All | Stat cards, next-tournament countdown, attendance donut and trend. |
-| `/team`, `/team/[id]` | All (admins edit) | Top 10 / full roster by attendance with points, pending sign-ups, add/edit/deactivate players, player profiles with attendance, points and match history. |
-| `/sessions`, `/sessions/[id]/review` | All (admins manage) | Session list, create, QR display/download/full-screen, end, review, approve all, finalize. |
-| `/tournaments` | All (admins edit) | Upcoming tournaments with countdowns, past results, friendlies, add tournament, log match, match reports (who played, cards, man of the match). |
-| `/points` | All | Points leaderboard and the scoring rules (+3 played, +7 man of the match, −1 yellow, −2 red). |
-| `/progress` | All | Trend, by type/batch/position, per-player bars, at-risk list, streaks, W/D/L, date-range filter. |
-| `/attend/[sessionId]` | Players | QR scan landing page. |
+| `/dashboard` | Admins and managers; players see attendance instructions only | Staff dashboard; player landing page directs them to the session QR/form. |
+| `/team`, `/team/[id]` | Admins and managers | Roster, player details, account approvals and role management. |
+| `/sessions`, `/sessions/[id]/review` | Admins and managers | Session list, Google Form QR/link, review, approve, reject and finalize. Form submissions include the selected presence status and special note. |
+| `/tournaments`, `/points`, `/squad`, `/performance/[id]`, `/set-pieces`, `/progress` | Admins and managers | Staff-only tournament, performance, recommendation and attendance analytics features. |
+| Google Form link or session QR | Players | Three fields only: index number, Present/Absent dropdown, and optional special note. No system login is required. |
+
+### Squad planning and performance entry
+
+The Squad planner supports `4-3-3`, `4-4-2` and `4-2-3-1`. It ranks players using primary/secondary positions, role-specific performance scores, recent form, training attendance and match availability. Doubtful players are marked and score lower; injured, suspended and otherwise unavailable players are excluded. Each recommended position shows alternatives, strengths and concerns. Admins and managers can change the starting XI and up to 14 substitutes; a reason is required when the selection differs from the recommendation.
+
+Admins and managers can also set match availability and reasons, maintain normalized player positions, record per-match minutes/goals/shots/cards/coach ratings, and enter free kicks or penalties. Free kicks are selected on a top-view pitch and saved as normalized coordinates. Penalty locations use a 3×3 goal-zone selector. Opponent set-piece records reference our goalkeeper, so opponent player accounts are never created. The existing participation points leaderboard remains separate from recommendation scores.
+
+## Sign in with Google
+
+The login and sign-up pages show Google's button when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set. Sign-up with Google still asks for the roster index number first; Google supplies the email.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** of type **Web application**.
+2. Under **Authorized JavaScript origins**, add every origin the app is served from, e.g. `http://localhost:3000` and the Vercel URL. (Redirect URIs aren't needed; the button uses a popup.)
+3. Put the client ID in this app's `NEXT_PUBLIC_GOOGLE_CLIENT_ID` and the backend's `GOOGLE_CLIENT_ID`, then restart/rebuild both.
 
 ## Testing QR check-in on a phone
 
