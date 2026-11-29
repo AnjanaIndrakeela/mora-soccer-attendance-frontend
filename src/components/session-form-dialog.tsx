@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useCurrentUser } from "@/components/app-shell";
 import { ErrorState } from "@/components/empty-state";
 import { SelectField, TextField } from "@/components/form-fields";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,10 @@ const schema = z
   .refine((v) => v.endTime > v.startTime, { message: "End time must be after the start time", path: ["endTime"] });
 type Values = z.infer<typeof schema>;
 
-/** Creates a session, or edits one when `session` is given (admins only; finalized sessions can't be edited). */
+/**
+ * Creates a session, or edits one when `session` is given. For a manager it is a request the admin approves
+ * before players see it; editing a rejected request sends it again.
+ */
 export function SessionFormDialog({
   open,
   onOpenChange,
@@ -36,8 +40,10 @@ export function SessionFormDialog({
   /** Called with the new session, e.g. to show its QR code right away. */
   onCreated?: (session: Session) => void;
   /** The session to edit. */
-  session?: Session | null;
+  session?: Pick<Session, "id" | "date" | "type" | "startTime" | "endTime"> | null;
 }) {
+  const { isAdmin } = useCurrentUser();
+  const request = !isAdmin;
   const editing = Boolean(session);
   const save = useSaveSession(session?.id);
   const { register, handleSubmit, formState, reset } = useForm<Values>({ resolver: zodResolver(schema) });
@@ -65,8 +71,9 @@ export function SessionFormDialog({
     if (!session) {
       return save.mutate(next, {
         onSuccess: (s) => {
-          toast.success(`${SESSION_TYPE_LABELS[s.type]} session created for ${formatDate(s.startTime)}`);
           onOpenChange(false);
+          if (request) return toast.success("Session request sent to the admin for approval");
+          toast.success(`${SESSION_TYPE_LABELS[s.type]} session created for ${formatDate(s.startTime)}`);
           onCreated?.(s);
         },
       });
@@ -82,7 +89,9 @@ export function SessionFormDialog({
 
     save.mutate(changes, {
       onSuccess: () => {
-        toast.success(changes.endTime ? "Session updated. Share the new QR code: the old one no longer works." : "Session updated");
+        toast.success(
+          request ? "Request updated and sent to the admin" : changes.endTime ? "Session updated. Share the new QR code: the old one no longer works." : "Session updated",
+        );
         onOpenChange(false);
       },
     });
@@ -93,10 +102,11 @@ export function SessionFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit session" : "Create session"}</DialogTitle>
+          <DialogTitle>{request ? (editing ? "Edit session request" : "Request a session") : editing ? "Edit session" : "Create session"}</DialogTitle>
           <DialogDescription>
+            {request && "The admin approves the session before players see it and are notified. "}
             Times are in the team&apos;s timezone ({TEAM_TIMEZONE}). Players can check in from 15 minutes before the start until 15 minutes after the end.
-            {editing && " Changing the date or end time issues a new QR code; the old one stops working."}
+            {editing && !request && " Changing the date or end time issues a new QR code; the old one stops working."}
           </DialogDescription>
         </DialogHeader>
         <form id="session-form" onSubmit={handleSubmit(onSubmit)} noValidate>
@@ -121,7 +131,7 @@ export function SessionFormDialog({
             Cancel
           </Button>
           <Button type="submit" form="session-form" disabled={save.isPending}>
-            {save.isPending ? (editing ? "Saving…" : "Creating…") : editing ? "Save changes" : "Create session"}
+            {save.isPending ? (editing ? "Saving…" : request ? "Sending…" : "Creating…") : request ? (editing ? "Resend request" : "Send request") : editing ? "Save changes" : "Create session"}
           </Button>
         </DialogFooter>
       </DialogContent>

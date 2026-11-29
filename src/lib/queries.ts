@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, qs } from "./api";
 import type {
+  Approvals,
   AppNotification,
   AttendanceRecord,
   AttendanceStatus,
@@ -18,6 +19,7 @@ import type {
   PointsRules,
   ProgressStats,
   Session,
+  SessionBatchLists,
   SessionQr,
   SessionStatus,
   Tournament,
@@ -36,6 +38,7 @@ export const keys = {
   myProfile: ["me", "profile"] as const,
   myHome: ["me", "home"] as const,
   notifications: ["me", "notifications"] as const,
+  approvals: ["approvals"] as const,
 };
 
 /** Invalidates several query families after a mutation. */
@@ -71,6 +74,67 @@ export function useMarkNotificationsRead() {
     mutationFn: (id?: string) =>
       api<void>(id ? `/me/notifications/${id}/read` : "/me/notifications/read-all", { method: "POST" }),
     onSuccess: () => invalidate(keys.notifications, keys.myHome),
+  });
+}
+
+// ---------- Approvals ----------
+
+/** Admin: everything waiting. Manager: their own requests, batch lists and batch sign-ups. */
+export function useApprovals(enabled = true) {
+  return useQuery({ queryKey: keys.approvals, queryFn: () => api<Approvals>("/approvals"), enabled, refetchInterval: 60_000 });
+}
+
+/** The number shown on the Approvals tab. */
+export function useApprovalCount(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.approvals, "count"],
+    queryFn: () => api<{ total: number }>("/approvals/count"),
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
+/** Admin approves or rejects (with a reason) a manager's session or match request. */
+export function useDecideRequest() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ kind, id, approve, reason }: { kind: "session" | "match"; id: string; approve: boolean; reason?: string }) =>
+      api<unknown>(`/${kind === "session" ? "sessions" : "matches"}/${id}/${approve ? "approve" : "reject"}`, {
+        method: "POST",
+        body: approve ? undefined : { reason },
+      }),
+    onSuccess: () => invalidate(keys.approvals, keys.sessions, keys.matches, keys.tournaments, keys.stats),
+  });
+}
+
+/** A manager withdraws their own session or match request. */
+export function useWithdrawRequest() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ kind, id }: { kind: "session" | "match"; id: string }) =>
+      api<void>(`/${kind === "session" ? "sessions" : "matches"}/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidate(keys.approvals),
+  });
+}
+
+export function useBatchLists(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...keys.sessions, sessionId, "batch-lists"],
+    queryFn: () => api<SessionBatchLists>(`/sessions/${sessionId}/batch-lists`),
+    enabled,
+  });
+}
+
+/** Manager sends their batch list; admin approves (`batch`) or sends it back (`batch` + `note`). */
+export function useBatchListAction(sessionId: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (action: { kind: "submit" } | { kind: "approve"; batch: string } | { kind: "reject"; batch: string; note: string }) =>
+      api<{ sessionFinalized?: boolean; absentMarked?: number }>(`/sessions/${sessionId}/batch-lists/${action.kind}`, {
+        method: "POST",
+        body: action.kind === "submit" ? undefined : action.kind === "approve" ? { batch: action.batch } : { batch: action.batch, note: action.note },
+      }),
+    onSuccess: () => invalidate(keys.sessions, keys.approvals, keys.stats, keys.players),
   });
 }
 
@@ -197,7 +261,7 @@ export function useResolveClaim() {
     mutationFn: ({ userId, approve }: { userId: string; approve: boolean }) =>
       approve ? api<void>(`/users/${userId}/confirm`, { method: "POST" }) : api<void>(`/users/${userId}`, { method: "DELETE" }),
     // Confirming a self-registered player adds them to the roster.
-    onSuccess: () => invalidate(keys.pendingClaims, keys.players, keys.stats),
+    onSuccess: () => invalidate(keys.pendingClaims, keys.players, keys.stats, keys.approvals),
   });
 }
 
@@ -236,7 +300,7 @@ export function useSaveSession(id?: string) {
     mutationFn: (body: SessionInput | Partial<SessionInput>) =>
       api<Session>(id ? `/sessions/${id}` : "/sessions", { method: id ? "PATCH" : "POST", body: { ...body } }),
     // A new date moves the session in the trend and progress stats.
-    onSuccess: () => (id ? invalidate(keys.sessions, keys.stats, keys.players) : invalidate(keys.sessions)),
+    onSuccess: () => (id ? invalidate(keys.sessions, keys.stats, keys.players, keys.approvals) : invalidate(keys.sessions, keys.approvals)),
   });
 }
 
@@ -376,11 +440,11 @@ export function useSaveMatch(id?: string) {
   return useMutation({
     mutationFn: ({ tournamentId, ...body }: MatchInput) =>
       id
-        ? api<Match>(`/matches/${id}`, { method: "PATCH", body: { ...body } })
+        ? api<Match>(`/matches/${id}`, { method: "PATCH", body: { ...body, ...(tournamentId !== undefined ? { tournamentId } : {}) } })
         : tournamentId
           ? api<Match>(`/tournaments/${tournamentId}/matches`, { body: { ...body } })
           : api<Match>("/matches", { body: { ...body } }),
-    onSuccess: () => invalidate(keys.tournaments, keys.matches, keys.stats),
+    onSuccess: () => invalidate(keys.tournaments, keys.matches, keys.stats, keys.approvals),
   });
 }
 

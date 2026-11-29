@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CalendarClock, CalendarPlus, CalendarX } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, CalendarX, Swords } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,10 +20,15 @@ const KIND = {
   SESSION_CREATED: { icon: CalendarPlus, title: "New session" },
   SESSION_UPDATED: { icon: CalendarClock, title: "Session changed" },
   SESSION_CANCELLED: { icon: CalendarX, title: "Session cancelled" },
+  MATCH_CREATED: { icon: Swords, title: "New match" },
 } as const;
 
 /** "Practice · Tue 2 Dec, 4:30 pm–6:30 pm" from the details stored on the notification. */
 export function describeNotification(n: AppNotification) {
+  if (n.kind === "MATCH_CREATED") {
+    const when = n.startTime ? ` · ${formatWeekdayDate(n.startTime)}, ${formatTime(n.startTime)}` : "";
+    return { ...KIND[n.kind], body: `vs ${n.opponent ?? "TBC"}${when}` };
+  }
   const type = n.sessionType ? SESSION_TYPE_LABELS[n.sessionType] : "Session";
   const when = n.startTime ? `${formatWeekdayDate(n.startTime)}, ${formatTime(n.startTime)}${n.endTime ? `–${formatTime(n.endTime)}` : ""}` : "";
   return { ...KIND[n.kind], body: when ? `${type} · ${when}` : type };

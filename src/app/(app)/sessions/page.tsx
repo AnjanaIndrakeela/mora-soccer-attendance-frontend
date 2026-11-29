@@ -44,13 +44,22 @@ export default function SessionsPage() {
   return (
     <>
       <PageHeader title="Sessions" description="Training sessions and QR check-in.">
-        {isAdmin && (
+        {(isAdmin || isManager) && (
           <Button onClick={() => setCreating(true)}>
             <CalendarPlus />
-            Create session
+            {isAdmin ? "Create session" : "Request session"}
           </Button>
         )}
       </PageHeader>
+      {isManager && (
+        <p className="-mt-3 text-sm text-muted-foreground">
+          Sessions you request appear here once the admin approves them. Track your requests on the{" "}
+          <Link href="/approvals" className="text-foreground underline underline-offset-4">
+            Approvals
+          </Link>{" "}
+          page.
+        </p>
+      )}
 
       <Card>
         <CardHeader>
@@ -144,6 +153,7 @@ export default function SessionsPage() {
         </CardContent>
       </Card>
 
+      {isManager && <SessionFormDialog open={creating} onOpenChange={setCreating} />}
       {isAdmin && (
         <>
           <SessionFormDialog open={creating} onOpenChange={setCreating} onCreated={(session) => setQrFor({ session, justCreated: true })} />

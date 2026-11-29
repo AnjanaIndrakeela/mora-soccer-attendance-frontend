@@ -65,7 +65,7 @@ function dateRange(t: Tournament) {
 }
 
 export default function TournamentsPage() {
-  const { isAdmin } = useCurrentUser();
+  const { isAdmin, isManager } = useCurrentUser();
   const upcoming = useTournaments(true);
   const past = useTournaments(false);
   const friendlies = useFriendlies();
@@ -90,6 +90,12 @@ export default function TournamentsPage() {
         title="Tournaments"
         description="Upcoming tournaments, results and friendlies."
       >
+        {isManager && (
+          <Button onClick={() => setMatchFor("")}>
+            <Swords />
+            Request match
+          </Button>
+        )}
         {isAdmin && (
           <>
             <Button variant="outline" onClick={() => setMatchFor("")}>
@@ -229,6 +235,14 @@ export default function TournamentsPage() {
         </Card>
       </section>
 
+      {isManager && (
+        <MatchDialog
+          open={matchFor !== null}
+          onOpenChange={(open) => !open && setMatchFor(null)}
+          tournaments={all}
+          defaultTournamentId={matchFor ?? undefined}
+        />
+      )}
       {isAdmin && (
         <>
           <TournamentDialog

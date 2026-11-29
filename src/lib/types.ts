@@ -3,6 +3,9 @@ export type SessionType = "PRACTICE" | "FITNESS" | "MATCH_PREP" | "OTHER";
 export type SessionStatus = "SCHEDULED" | "ACTIVE" | "ENDED" | "FINALIZED";
 export type AttendanceStatus = "PENDING" | "APPROVED" | "REJECTED" | "ABSENT";
 export type MatchResult = "WIN" | "DRAW" | "LOSS";
+/** Manager-created sessions and matches wait for an admin; admin-created ones start APPROVED. */
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type BatchListStatus = "SUBMITTED" | "APPROVED" | "REJECTED";
 
 export interface PlayerSummary {
   id: string;
@@ -133,12 +136,15 @@ export interface MyHome {
   unreadNotifications: number;
 }
 
-export type NotificationKind = "SESSION_CREATED" | "SESSION_UPDATED" | "SESSION_CANCELLED";
+export type NotificationKind = "SESSION_CREATED" | "SESSION_UPDATED" | "SESSION_CANCELLED" | "MATCH_CREATED";
 
 export interface AppNotification {
   id: string;
   kind: NotificationKind;
   sessionId: string | null;
+  matchId: string | null;
+  /** Match notices: the opponent. startTime is the kick-off. */
+  opponent: string | null;
   sessionType: SessionType | null;
   startTime: string | null;
   endTime: string | null;
@@ -154,6 +160,8 @@ export interface Session {
   type: SessionType;
   status: SessionStatus;
   createdById: string | null;
+  approvalStatus: ApprovalStatus;
+  rejectionReason: string | null;
   counts: Record<AttendanceStatus, number>;
   attendancePercent: number | null;
 }
@@ -187,6 +195,8 @@ export interface Match {
   result: MatchResult | null;
   scoreFor: number | null;
   scoreAgainst: number | null;
+  approvalStatus: ApprovalStatus;
+  rejectionReason: string | null;
   tournament?: { id: string; name: string } | null;
   manOfTheMatch?: { id: string; name: string; profilePicUrl: string | null } | null;
   _count?: { appearances: number };
@@ -265,4 +275,49 @@ export interface ProgressStats {
   atRiskThreshold: number;
   streaks: { playerId: string; name: string; current: number; longest: number }[];
   matchRecord: { WIN: number; DRAW: number; LOSS: number; goalsFor: number; goalsAgainst: number };
+}
+
+/** Who asked for a session or match, and where the request stands. */
+interface RequestInfo {
+  id: string;
+  approvalStatus: ApprovalStatus;
+  rejectionReason: string | null;
+  approvalReviewedAt: string | null;
+  createdAt: string;
+  createdBy: { id: string; email: string; player: { name: string; batch: string | null } | null } | null;
+}
+
+export interface BatchList {
+  id: string;
+  sessionId: string;
+  batch: string;
+  status: BatchListStatus;
+  note: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+}
+
+/** GET /approvals: everything waiting for an admin, or a manager's own requests and batch. */
+export interface Approvals {
+  /** The manager's batch; null for an admin. */
+  batch: string | null;
+  sessions: (RequestInfo & { type: SessionType; date: string; startTime: string; endTime: string })[];
+  matches: (RequestInfo & { opponent: string; date: string; tournament: { id: string; name: string } | null })[];
+  batchLists: (BatchList & {
+    session: { id: string; type: SessionType; startTime: string; endTime: string; status: SessionStatus };
+    submittedBy: { id: string; email: string; player: { name: string } | null } | null;
+  })[];
+  pendingSignUps: number;
+}
+
+/** GET /sessions/:id/batch-lists: each batch's attendance for one session and its list's status. */
+export interface SessionBatchLists {
+  sessionStatus: SessionStatus;
+  batches: {
+    /** Null groups players without a batch. */
+    batch: string | null;
+    batchKey: string | null;
+    counts: Record<AttendanceStatus, number> & { noRecord: number; players: number };
+    list: (BatchList & { submittedBy: { email: string } | null; reviewedBy: { email: string } | null }) | null;
+  }[];
 }

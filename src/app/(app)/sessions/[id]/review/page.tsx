@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/components/app-shell";
+import { BatchListsPanel } from "@/components/batch-lists-panel";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { PlayerAvatar } from "@/components/player-avatar";
@@ -17,7 +18,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
 import { formatPercent, formatTime, formatWeekdayDate, SESSION_TYPE_LABELS } from "@/lib/format";
-import { usePlayers, useReviewAttendance, useSessionAction, useSessionAttendance, useSetPlayerAttendance } from "@/lib/queries";
+import { useBatchLists, usePlayers, useReviewAttendance, useSessionAction, useSessionAttendance, useSetPlayerAttendance } from "@/lib/queries";
 import type { AttendanceRecord, AttendanceStatus } from "@/lib/types";
 
 const ORDER: Record<AttendanceStatus, number> = { PENDING: 0, APPROVED: 1, REJECTED: 2, ABSENT: 3 };
@@ -26,6 +27,7 @@ export default function ReviewPage() {
   const { id } = useParams<{ id: string }>();
   const { isAdmin, canReview, user } = useCurrentUser();
   const data = useSessionAttendance(id, canReview);
+  const batchLists = useBatchLists(id, canReview);
   const review = useReviewAttendance();
   const approveAll = useSessionAction("approve-all");
   const finalize = useSessionAction("finalize");
@@ -48,7 +50,10 @@ export default function ReviewPage() {
   const finalized = session.status === "FINALIZED";
   const open = session.status === "SCHEDULED" || session.status === "ACTIVE";
   // Only admins can change a finalized session; nobody but an admin reviews their own check-in.
-  const canChange = (record: AttendanceRecord) => isAdmin || (!finalized && record.player.id !== user?.playerId);
+  // Once a manager has sent their batch's list (and until the admin sends it back), it is locked for them.
+  const myList = batchLists.data?.batches.find((b) => b.batch && batch && b.batch.toLowerCase() === batch.trim().toLowerCase())?.list;
+  const listLocked = myList?.status === "SUBMITTED" || myList?.status === "APPROVED";
+  const canChange = (record: AttendanceRecord) => isAdmin || (!finalized && !listLocked && record.player.id !== user?.playerId);
 
   const setStatus = (record: AttendanceRecord, status: "APPROVED" | "REJECTED") => {
     const left = record.status === "PENDING" ? pending - 1 : pending;
@@ -129,7 +134,7 @@ export default function ReviewPage() {
         <p className="text-sm text-muted-foreground">
           {open
             ? "Check-in is open. Players' confirmations appear here automatically. You can approve them now or after the session ends."
-            : `Approve or reject each of the ${pending} pending check-in${pending === 1 ? "" : "s"}${isAdmin ? ", then finalize" : ""}.`}
+            : `Approve or reject each of the ${pending} pending check-in${pending === 1 ? "" : "s"}${isAdmin ? ", then approve each batch below" : ", then send your batch list to the admin"}.`}
         </p>
       )}
 
@@ -138,8 +143,8 @@ export default function ReviewPage() {
           <div className="flex items-start gap-2 text-sm">
             <CheckCheck className="mt-0.5 size-4 shrink-0 text-status-good" />
             <span>
-              <span className="font-medium">All check-ins reviewed.</span> Finalize to mark everyone else absent and update attendance across the site:
-              player percentages, the dashboard and progress charts.
+              <span className="font-medium">All check-ins reviewed.</span> Approve each batch&apos;s list below; the session finalizes automatically
+              once every batch is approved. Or finalize now to mark everyone else absent and update attendance straight away.
             </span>
           </div>
           <Button onClick={() => setConfirmFinalize(true)} className="shrink-0">
@@ -168,6 +173,13 @@ export default function ReviewPage() {
         ))}
       </div>
       {finalized && <p className="text-sm text-muted-foreground">Attendance: {formatPercent(session.attendancePercent)}</p>}
+
+      {!open && <BatchListsPanel sessionId={id} isAdmin={isAdmin} ended={session.status === "ENDED" || finalized} />}
+      {!isAdmin && listLocked && (
+        <p className="text-sm text-muted-foreground">
+          {myList?.status === "APPROVED" ? "The admin approved your batch's list." : "Your batch's list is with the admin, so its records are locked."}
+        </p>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">

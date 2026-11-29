@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarDays, LayoutDashboard, LogOut, Medal, Menu, Trophy, UserRound, Users, ClipboardList, Target } from "lucide-react";
+import { BarChart3, CalendarDays, Inbox, LayoutDashboard, LogOut, Medal, Menu, Trophy, UserRound, Users, ClipboardList, Target } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -22,7 +22,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ApiError } from "@/lib/api";
-import { useLogout, useMe } from "@/lib/queries";
+import { useApprovalCount, useLogout, useMe } from "@/lib/queries";
 import type { User } from "@/lib/types";
 
 const ROLE_LABELS: Record<User["role"], string> = { ADMIN: "Admin", MANAGER: "Manager", PLAYER: "Player" };
@@ -30,6 +30,7 @@ const ROLE_LABELS: Record<User["role"], string> = { ADMIN: "Admin", MANAGER: "Ma
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/team", label: "Team", icon: Users },
+  { href: "/approvals", label: "Approvals", icon: Inbox },
   { href: "/sessions", label: "Sessions", icon: CalendarDays },
   { href: "/tournaments", label: "Tournaments", icon: Trophy },
   { href: "/points", label: "Points", icon: Medal },
@@ -41,6 +42,7 @@ const NAV = [
 function NavLinks({ onNavigate, className, role }: { onNavigate?: () => void; className?: string; role?: User["role"] }) {
   const pathname = usePathname();
   const links = role === undefined ? [] : role === "PLAYER" ? [{ ...NAV[0]!, label: "Home" }] : NAV;
+  const waiting = useApprovalCount(role === "ADMIN" || role === "MANAGER").data?.total ?? 0;
   return (
     <nav className={className}>
       {links.map(({ href, label, icon: Icon }) => {
@@ -60,6 +62,11 @@ function NavLinks({ onNavigate, className, role }: { onNavigate?: () => void; cl
           >
             <Icon className={cn("size-4", active && "text-brand")} />
             {label}
+            {href === "/approvals" && waiting > 0 && (
+              <span className="rounded-full bg-destructive px-1.5 text-[10px] leading-4 font-semibold text-white" aria-label={`${waiting} waiting`}>
+                {waiting > 99 ? "99+" : waiting}
+              </span>
+            )}
           </Link>
         );
       })}

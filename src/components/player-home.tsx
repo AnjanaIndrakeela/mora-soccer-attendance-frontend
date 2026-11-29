@@ -247,7 +247,7 @@ function NotificationsCard() {
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div>
           <CardTitle>Notifications</CardTitle>
-          <CardDescription>New, changed and cancelled sessions.</CardDescription>
+          <CardDescription>New, changed and cancelled sessions, and new matches.</CardDescription>
         </div>
         {data && data.unread > 0 && (
           <Button size="sm" variant="outline" disabled={markRead.isPending} onClick={() => markRead.mutate(undefined)}>
@@ -269,7 +269,7 @@ function NotificationsCard() {
             ))}
           </ul>
         ) : (
-          <EmptyState icon={Bell} title="No notifications yet" description="You'll be notified when a session is added, moved or cancelled." />
+          <EmptyState icon={Bell} title="No notifications yet" description="You'll be notified when a session is added, moved or cancelled, or a match is scheduled." />
         )}
       </CardContent>
     </Card>

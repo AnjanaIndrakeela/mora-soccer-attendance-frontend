@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useCurrentUser } from "@/components/app-shell";
 import { ErrorState } from "@/components/empty-state";
 import { SelectField, TextAreaField, TextField } from "@/components/form-fields";
 import { Button } from "@/components/ui/button";
@@ -140,6 +141,7 @@ export function MatchDialog({
   tournaments,
   defaultTournamentId,
   onCreated,
+  match,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -147,17 +149,33 @@ export function MatchDialog({
   defaultTournamentId?: string;
   /** Called with the new match, e.g. to open its report when it has been played. */
   onCreated?: (match: Match) => void;
+  /** A manager's rejected match request to fix and send again. */
+  match?: Pick<Match, "id" | "opponent" | "date" | "scoreFor" | "scoreAgainst"> & { tournament: { id: string } | null };
 }) {
-  const save = useSaveMatch();
+  const { isAdmin } = useCurrentUser();
+  /** A manager's match is a request the admin approves before players see it. */
+  const request = !isAdmin;
+  const editing = Boolean(match);
+  const save = useSaveMatch(match?.id);
   const { register, handleSubmit, formState, reset } = useForm<MatchValues>({ resolver: zodResolver(matchSchema) });
 
   useEffect(() => {
     if (open) {
-      reset({ tournamentId: defaultTournamentId ?? "", opponent: "", date: teamToday(), time: "15:00", scoreFor: "", scoreAgainst: "" });
+      reset(
+        match
+          ? {
+              tournamentId: match.tournament?.id ?? "",
+              opponent: match.opponent,
+              ...toTeamInputs(match.date),
+              scoreFor: match.scoreFor?.toString() ?? "",
+              scoreAgainst: match.scoreAgainst?.toString() ?? "",
+            }
+          : { tournamentId: defaultTournamentId ?? "", opponent: "", date: teamToday(), time: "15:00", scoreFor: "", scoreAgainst: "" },
+      );
       save.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultTournamentId]);
+  }, [open, defaultTournamentId, match]);
 
   const onSubmit = (v: MatchValues) =>
     save.mutate(
@@ -171,8 +189,9 @@ export function MatchDialog({
       },
       {
         onSuccess: (m) => {
-          toast.success(`Logged match vs ${m.opponent}`);
           onOpenChange(false);
+          if (request) return toast.success(`Match vs ${m.opponent} ${editing ? "updated and resent" : "sent"} to the admin for approval`);
+          toast.success(`Logged match vs ${m.opponent}`);
           onCreated?.(m);
         },
       },
@@ -183,8 +202,11 @@ export function MatchDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Log match</DialogTitle>
-          <DialogDescription>Leave the score empty for a fixture that hasn&apos;t been played yet. With a score, you&apos;ll add the match report (players, cards, man of the match) next.</DialogDescription>
+          <DialogTitle>{request ? (editing ? "Edit match request" : "Request a match") : "Log match"}</DialogTitle>
+          <DialogDescription>
+            {request && "The admin approves the match before players see it and are notified. "}
+            Leave the score empty for a fixture that hasn&apos;t been played yet. {!request && " With a score, you'll add the match report (players, cards, man of the match) next."}
+          </DialogDescription>
         </DialogHeader>
         <form id="match-form" onSubmit={handleSubmit(onSubmit)} noValidate>
           <FieldGroup className="gap-4">
@@ -211,7 +233,7 @@ export function MatchDialog({
             Cancel
           </Button>
           <Button type="submit" form="match-form" disabled={save.isPending}>
-            {save.isPending ? "Saving…" : "Log match"}
+            {save.isPending ? "Saving…" : request ? (editing ? "Resend request" : "Send request") : "Log match"}
           </Button>
         </DialogFooter>
       </DialogContent>
