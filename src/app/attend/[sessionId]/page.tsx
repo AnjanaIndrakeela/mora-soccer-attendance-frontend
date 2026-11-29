@@ -14,7 +14,7 @@ import { useAttend, useCheckInPreview, type CheckInPreview } from "@/lib/queries
 
 /**
  * Mobile-first landing page opened by scanning a session QR code.
- * Shows the session, then the player confirms their participation; an admin approves it later.
+ * Shows the session, then the player confirms their participation; a manager approves it later.
  */
 function Attend() {
   const router = useRouter();
@@ -41,7 +41,7 @@ function Attend() {
       <Result
         tone="success"
         title={`Thanks, ${attend.data.player.name.split(" ")[0]}! You're checked in`}
-        message={`Confirmed at ${formatTime(attend.data.record.scannedAt)}. Your attendance will count once an admin approves it.`}
+        message={`Confirmed at ${formatTime(attend.data.record.scannedAt)}. Your attendance will count once a manager approves it.`}
       />
     );
   } else {
@@ -111,7 +111,7 @@ function Confirm({
             {pending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
             {pending ? "Confirming…" : "Confirm my attendance"}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">An admin reviews every check-in after the session.</p>
+          <p className="text-center text-xs text-muted-foreground">A manager reviews every check-in after the session.</p>
         </>
       ) : (
         <div className="flex flex-col items-center gap-2 text-center" role="alert">

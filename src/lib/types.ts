@@ -90,7 +90,60 @@ export interface PendingClaim {
   id: string;
   email: string;
   createdAt: string;
-  player: PlayerSummary & { indexNo: string };
+  player: PlayerSummary & {
+    indexNo: string;
+    position: string | null;
+    birthday: string | null;
+    batch: string | null;
+    /** True when the sign-up created this roster entry; false when it claimed one an admin added. */
+    selfRegistered: boolean;
+  };
+}
+
+/** The signed-in player's own roster entry (GET /me/profile). */
+export interface MyProfile {
+  id: string;
+  name: string;
+  indexNo: string;
+  jerseyNumber: number | null;
+  position: string | null;
+  birthday: string | null;
+  batch: string | null;
+  profilePicUrl: string | null;
+  isActive: boolean;
+  joinedAt: string;
+  positions: { position: string; isPrimary: boolean }[];
+  confirmed: boolean;
+}
+
+/** A confirmed player's home page (GET /me/home). */
+export interface MyHome {
+  attendance: AttendanceSummary | null;
+  upcomingSessions: {
+    id: string;
+    type: SessionType;
+    date: string;
+    startTime: string;
+    endTime: string;
+    status: SessionStatus;
+    myStatus: AttendanceStatus | null;
+  }[];
+  recentSessions: { id: string; type: SessionType; startTime: string; endTime: string; myStatus: AttendanceStatus }[];
+  upcomingMatches: { id: string; opponent: string; date: string; tournament: { id: string; name: string; venue: string | null } | null }[];
+  unreadNotifications: number;
+}
+
+export type NotificationKind = "SESSION_CREATED" | "SESSION_UPDATED" | "SESSION_CANCELLED";
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  sessionId: string | null;
+  sessionType: SessionType | null;
+  startTime: string | null;
+  endTime: string | null;
+  readAt: string | null;
+  createdAt: string;
 }
 
 export interface Session {
@@ -117,6 +170,9 @@ export interface SessionQr {
 export interface AttendanceRecord {
   id: string;
   status: AttendanceStatus;
+  reportedPresent: boolean | null;
+  specialNote: string | null;
+  googleFormResponseId: string | null;
   scannedAt: string | null;
   reviewedAt: string | null;
   reviewedBy: { id: string; email: string } | null;

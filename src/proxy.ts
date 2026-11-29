@@ -8,8 +8,9 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const loggedIn = request.cookies.has(AUTH_COOKIE);
   const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const isPublicAttendanceForm = pathname.startsWith("/attendance-form/");
 
-  if (!loggedIn && !isAuthPage) {
+  if (!loggedIn && !isAuthPage && !isPublicAttendanceForm) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);

@@ -12,11 +12,15 @@ import { PlayerAvatar } from "@/components/player-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
-import { toDateInput } from "@/lib/format";
+import { FOOTBALL_POSITIONS, toDateInput } from "@/lib/format";
 import { useSavePlayer } from "@/lib/queries";
 import type { Player } from "@/lib/types";
 
-const POSITIONS = ["Goalkeeper", "Defender", "Midfielder", "Forward"];
+// Position codes match sign-up and the squad planner; the older broad labels stay selectable for existing entries.
+const POSITIONS: { value: string; label: string }[] = [
+  ...FOOTBALL_POSITIONS,
+  ...["Goalkeeper", "Defender", "Midfielder", "Forward"].map((p) => ({ value: p, label: p })),
+];
 const MAX_BYTES = 2 * 1024 * 1024;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -163,8 +167,8 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
               <SelectField id="position" label="Position" error={e.position} {...register("position")}>
                 <option value="">Not set</option>
                 {POSITIONS.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
+                  <option key={p.value} value={p.value}>
+                    {p.label}
                   </option>
                 ))}
               </SelectField>

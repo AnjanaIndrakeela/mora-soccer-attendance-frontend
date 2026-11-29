@@ -3,11 +3,14 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, qs } from "./api";
 import type {
+  AppNotification,
   AttendanceRecord,
   AttendanceStatus,
   DashboardStats,
   Match,
   MatchReport,
+  MyHome,
+  MyProfile,
   PendingClaim,
   Player,
   PlayerDetail,
@@ -30,12 +33,45 @@ export const keys = {
   tournaments: ["tournaments"] as const,
   matches: ["matches"] as const,
   stats: ["stats"] as const,
+  myProfile: ["me", "profile"] as const,
+  myHome: ["me", "home"] as const,
+  notifications: ["me", "notifications"] as const,
 };
 
 /** Invalidates several query families after a mutation. */
 function useInvalidate() {
   const client = useQueryClient();
   return (...families: QueryKey[]) => Promise.all(families.map((queryKey) => client.invalidateQueries({ queryKey })));
+}
+
+// ---------- The signed-in player ----------
+
+export function useMyProfile(enabled = true) {
+  return useQuery({ queryKey: keys.myProfile, queryFn: () => api<MyProfile>("/me/profile"), enabled });
+}
+
+/** Refetches every minute so session statuses and new notifications show up without a reload. */
+export function useMyHome(enabled = true) {
+  return useQuery({ queryKey: keys.myHome, queryFn: () => api<MyHome>("/me/home"), enabled, refetchInterval: 60_000 });
+}
+
+export function useNotifications(enabled = true) {
+  return useQuery({
+    queryKey: keys.notifications,
+    queryFn: () => api<{ items: AppNotification[]; unread: number }>("/me/notifications"),
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useMarkNotificationsRead() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    /** One notification, or all of them when no id is given. */
+    mutationFn: (id?: string) =>
+      api<void>(id ? `/me/notifications/${id}/read` : "/me/notifications/read-all", { method: "POST" }),
+    onSuccess: () => invalidate(keys.notifications, keys.myHome),
+  });
 }
 
 // ---------- Auth ----------
@@ -63,7 +99,31 @@ export function useLogin() {
 export function useRegister() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { email: string; password: string; indexNo: string }) => api<{ user: User }>("/auth/register", { body }),
+    /** Multipart: profile fields plus the photo as `profilePic`. */
+    mutationFn: (form: FormData) => api<{ user: User }>("/auth/register", { body: form }),
+    onSuccess: ({ user }) => {
+      client.clear();
+      client.setQueryData(keys.me, user);
+    },
+  });
+}
+
+export function useGoogleLogin() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { credential: string }) => api<{ user: User }>("/auth/google", { body }),
+    onSuccess: ({ user }) => {
+      client.clear();
+      client.setQueryData(keys.me, user);
+    },
+  });
+}
+
+export function useGoogleRegister() {
+  const client = useQueryClient();
+  return useMutation({
+    /** Multipart: the Google credential, profile fields and the photo as `profilePic`. */
+    mutationFn: (form: FormData) => api<{ user: User }>("/auth/google/register", { body: form }),
     onSuccess: ({ user }) => {
       client.clear();
       client.setQueryData(keys.me, user);
@@ -136,7 +196,8 @@ export function useResolveClaim() {
   return useMutation({
     mutationFn: ({ userId, approve }: { userId: string; approve: boolean }) =>
       approve ? api<void>(`/users/${userId}/confirm`, { method: "POST" }) : api<void>(`/users/${userId}`, { method: "DELETE" }),
-    onSuccess: () => invalidate(keys.pendingClaims),
+    // Confirming a self-registered player adds them to the roster.
+    onSuccess: () => invalidate(keys.pendingClaims, keys.players, keys.stats),
   });
 }
 

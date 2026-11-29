@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 import { BrandMark } from "@/components/brand-mark";
+import { NotificationBell } from "@/components/notification-bell";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,11 +38,12 @@ const NAV = [
   { href: "/progress", label: "Progress", icon: BarChart3 },
 ];
 
-function NavLinks({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
+function NavLinks({ onNavigate, className, role }: { onNavigate?: () => void; className?: string; role?: User["role"] }) {
   const pathname = usePathname();
+  const links = role === undefined ? [] : role === "PLAYER" ? [{ ...NAV[0]!, label: "Home" }] : NAV;
   return (
     <nav className={className}>
-      {NAV.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
@@ -110,6 +112,7 @@ function UserMenu({ user }: { user: User }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const me = useMe();
   const logout = useLogout();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -122,6 +125,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [unauthorized]);
 
   const user = me.data;
+  const playerOutsideAttendance = user?.role === "PLAYER" && pathname !== "/dashboard";
+
+  useEffect(() => {
+    if (playerOutsideAttendance) router.replace("/dashboard");
+  }, [playerOutsideAttendance, router]);
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background bg-app-glow bg-fixed">
@@ -141,7 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <BrandMark size={28} wordmarkClassName="text-white" />
                 </SheetTitle>
               </SheetHeader>
-              <NavLinks onNavigate={() => setMenuOpen(false)} className="flex flex-col gap-1 px-2" />
+              <NavLinks role={user?.role} onNavigate={() => setMenuOpen(false)} className="flex flex-col gap-1 px-2" />
             </SheetContent>
           </Sheet>
 
@@ -149,23 +157,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <BrandMark size={28} wordmarkClassName="hidden text-xs text-white lg:inline" />
           </Link>
 
-          <NavLinks className="ml-4 hidden items-center gap-1 md:flex" />
+          <NavLinks role={user?.role} className="ml-4 hidden items-center gap-1 md:flex" />
 
           <div className="ml-auto flex items-center gap-1">
-            <ThemeToggle className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white" />
-            {user ? <UserMenu user={user} /> : <Skeleton className="size-8 rounded-full bg-white/10" />}
+            {user?.playerId && user.playerConfirmedAt && <NotificationBell />}
+            {user?.role !== "PLAYER" && <ThemeToggle className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white" />}
+            {user?.role === "PLAYER" ? (
+              <Button variant="ghost" className="gap-2 text-white hover:bg-white/10 hover:text-white" onClick={() => logout.mutate(undefined, { onSettled: () => router.replace("/login") })}>
+                <LogOut className="size-4" /> Log out
+              </Button>
+            ) : user ? <UserMenu user={user} /> : <Skeleton className="size-8 rounded-full bg-white/10" />}
           </div>
         </div>
       </header>
 
-      {user?.role === "PLAYER" && user.playerId && !user.playerConfirmedAt && (
-        <div className="border-b border-status-warning/40 bg-status-warning/15 px-4 py-2 text-center text-sm">
-          Your account is waiting for an admin to confirm your roster entry. You can check in to sessions once it&apos;s confirmed.
-        </div>
-      )}
-
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6">
-        {me.isPending || unauthorized ? <ShellSkeleton /> : children}
+        {me.isPending || unauthorized || playerOutsideAttendance ? <ShellSkeleton /> : children}
       </main>
     </div>
   );

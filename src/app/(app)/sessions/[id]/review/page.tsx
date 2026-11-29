@@ -56,7 +56,7 @@ export default function ReviewPage() {
       { recordId: record.id, status },
       {
         onSuccess: () =>
-          toast.success(`${status === "APPROVED" ? "Approved" : "Rejected"} ${record.player.name}`, {
+          toast.success(`${status === "APPROVED" && record.reportedPresent === false ? "Marked absent" : status === "APPROVED" ? "Approved" : "Rejected"} ${record.player.name}`, {
             description: finalized ? "Stats updated." : left > 0 ? `${left} left to review` : "All check-ins reviewed",
           }),
         onError: (err) => toast.error(errorMessage(err)),
@@ -196,9 +196,11 @@ export default function ReviewPage() {
                         {r.player.jerseyNumber !== null && <span className="ml-1 text-muted-foreground">#{r.player.jerseyNumber}</span>}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {r.scannedAt ? `Scanned ${formatTime(r.scannedAt)}` : "Added by admin"}
+                        {r.scannedAt ? `${r.googleFormResponseId ? "Submitted" : "Scanned"} ${formatTime(r.scannedAt)}` : "Added by admin"}
                         {r.player.position && ` · ${r.player.position}`}
+                        {r.reportedPresent !== null && ` · Form response: ${r.reportedPresent ? "Present" : "Absent"}`}
                       </div>
+                      {r.specialNote && <p className="mt-1 max-w-xl whitespace-pre-wrap text-sm text-muted-foreground">{r.specialNote}</p>}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

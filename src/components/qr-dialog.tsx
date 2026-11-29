@@ -95,8 +95,7 @@ export function QrDialog({
                     <Image src={qr.data.pngDataUrl} alt="Session check-in QR code" width={512} height={512} unoptimized className="h-auto w-full" />
                   </div>
                   <p className="text-center text-xs text-muted-foreground">
-                    Players scan this with their phone camera and confirm their attendance. Check-in is open from 15 minutes before the start until 15
-                    minutes after the end.
+                    Players scan this QR code or use the link to open the session Google Form. It opens 30 minutes before the start and closes 15 minutes after the end.
                   </p>
                   <div className="flex gap-2">
                     <Input readOnly value={qr.data.url} aria-label="Check-in link" onFocus={(e) => e.currentTarget.select()} className="text-xs" />

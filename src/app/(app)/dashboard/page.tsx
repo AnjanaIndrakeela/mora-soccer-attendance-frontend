@@ -9,6 +9,7 @@ import { TrendChart } from "@/components/charts/trend-chart";
 import { Countdown } from "@/components/countdown";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { PlayerHome } from "@/components/player-home";
 import { StatCard } from "@/components/stat-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,6 +19,11 @@ import { useAttendanceTrend, useDashboardStats, usePendingClaims, usePlayer, use
 import { useState } from "react";
 
 export default function DashboardPage() {
+  const { user } = useCurrentUser();
+  return user?.role === "PLAYER" ? <PlayerHome confirmed={Boolean(user.playerConfirmedAt)} /> : <StaffDashboard />;
+}
+
+function StaffDashboard() {
   const { user, isAdmin } = useCurrentUser();
   const stats = useDashboardStats();
   const [groupBy, setGroupBy] = useState<"session" | "week">("session");

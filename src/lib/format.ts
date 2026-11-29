@@ -70,3 +70,20 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join("");
+
+/** Playing positions, matching the codes the squad planner uses. */
+export const FOOTBALL_POSITIONS = [
+  { value: "GK", label: "Goalkeeper (GK)" },
+  { value: "CB", label: "Centre back (CB)" },
+  { value: "LB", label: "Left back (LB)" },
+  { value: "RB", label: "Right back (RB)" },
+  { value: "DM", label: "Defensive midfielder (DM)" },
+  { value: "CM", label: "Central midfielder (CM)" },
+  { value: "AM", label: "Attacking midfielder (AM)" },
+  { value: "LW", label: "Left winger (LW)" },
+  { value: "RW", label: "Right winger (RW)" },
+  { value: "ST", label: "Striker (ST)" },
+] as const;
+
+export const positionLabel = (code: string | null | undefined) =>
+  FOOTBALL_POSITIONS.find((p) => p.value === code)?.label ?? code ?? "Not set";
