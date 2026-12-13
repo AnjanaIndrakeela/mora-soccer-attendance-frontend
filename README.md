@@ -111,9 +111,11 @@ public/
 
 ## Deploying (Vercel)
 
-1. Import the repo into Vercel.
-2. Set `BACKEND_URL` (your Render/Railway URL) and `NEXT_PUBLIC_TEAM_TIMEZONE` in the project's environment variables, then deploy. The rewrite is baked in at build time, so redeploy after changing `BACKEND_URL`.
-3. Set the backend's `CLIENT_URL` to the Vercel URL.
+Full free setup (frontend and backend on Vercel, database on Neon): see `DEPLOY.md` in the backend repo.
+
+1. Import the repo into Vercel (framework preset: Next.js, default build settings).
+2. Set `BACKEND_URL` (your backend URL, e.g. https://pitchlens-api.vercel.app, no trailing slash), `NEXT_PUBLIC_TEAM_TIMEZONE` and optionally `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, then deploy. The rewrite is baked in at build time, so redeploy after changing `BACKEND_URL`. On Vercel the build fails on purpose if `BACKEND_URL` is missing.
+3. Set the backend's `CLIENT_URL` to the Vercel URL and `TRUST_PROXY=2`.
 
 ## Customizing
 

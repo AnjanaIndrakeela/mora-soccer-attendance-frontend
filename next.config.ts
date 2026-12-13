@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
-const backendUrl = process.env.BACKEND_URL ?? "http://localhost:8000";
+// On Vercel, a missing BACKEND_URL would silently proxy to localhost and every API call would fail.
+if (process.env.VERCEL && !process.env.BACKEND_URL) {
+  throw new Error("BACKEND_URL is not set. Add your backend's URL (e.g. https://pitchlens-api.vercel.app) in Vercel's environment variables.");
+}
+
+const backendUrl = (process.env.BACKEND_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   // Lets phones on the same Wi-Fi use the dev server via this computer's IP (e.g. "192.168.1.20"),
