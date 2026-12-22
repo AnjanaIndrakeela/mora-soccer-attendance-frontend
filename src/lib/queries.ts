@@ -15,6 +15,7 @@ import type {
   PendingClaim,
   Player,
   PlayerDetail,
+  PlayerOption,
   PointsRow,
   PointsRules,
   ProgressStats,
@@ -56,6 +57,20 @@ export function useMyProfile(enabled = true) {
 /** Refetches every minute so session statuses and new notifications show up without a reload. */
 export function useMyHome(enabled = true) {
   return useQuery({ queryKey: keys.myHome, queryFn: () => api<MyHome>("/me/home"), enabled, refetchInterval: 60_000 });
+}
+
+/** Roster entries an admin can pick as their own. */
+export function useMyPlayerOptions() {
+  return useQuery({ queryKey: [...keys.me, "player-options"], queryFn: () => api<PlayerOption[]>("/me/player-options") });
+}
+
+/** Links the signed-in admin to the roster entry they play as; null unlinks it. */
+export function useSetMyPlayer() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (playerId: string | null) => api<void>("/me/player", { method: "PUT", body: { playerId } }),
+    onSuccess: () => invalidate(keys.me, keys.players),
+  });
 }
 
 export function useNotifications(enabled = true) {

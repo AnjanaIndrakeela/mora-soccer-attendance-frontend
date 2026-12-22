@@ -89,7 +89,7 @@ export default function PlayerPage() {
               <Pencil />
               Edit
             </Button>
-            {p.account?.confirmed && p.isActive && (
+            {p.account?.confirmed && p.account.role !== "ADMIN" && p.isActive && (
               <Button variant="outline" onClick={() => setConfirmRole(true)}>
                 {p.isManager ? <ShieldMinus /> : <ShieldCheck />}
                 {p.isManager ? "Remove manager" : "Make manager"}

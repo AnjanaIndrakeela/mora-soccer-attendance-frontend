@@ -103,6 +103,15 @@ export interface PendingClaim {
   };
 }
 
+/** A roster entry without an account (GET /me/player-options). */
+export interface PlayerOption {
+  id: string;
+  name: string;
+  indexNo: string;
+  jerseyNumber: number | null;
+  batch: string | null;
+}
+
 /** The signed-in player's own roster entry (GET /me/profile). */
 export interface MyProfile {
   id: string;

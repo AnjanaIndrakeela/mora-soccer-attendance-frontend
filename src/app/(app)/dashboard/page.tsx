@@ -4,6 +4,7 @@ import { CalendarCheck, LineChart as LineChartIcon, Medal, Swords, Trophy, UserC
 import Link from "next/link";
 import { useCurrentUser } from "@/components/app-shell";
 import { AttendanceDonut } from "@/components/charts/attendance-donut";
+import { MyPlayerStats } from "@/components/my-player-stats";
 import { PointsTable } from "@/components/points-table";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { Countdown } from "@/components/countdown";
@@ -14,8 +15,8 @@ import { StatCard } from "@/components/stat-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDate, formatPercent } from "@/lib/format";
-import { useAttendanceTrend, useDashboardStats, usePendingClaims, usePlayer, usePointsTable } from "@/lib/queries";
+import { formatDate } from "@/lib/format";
+import { useAttendanceTrend, useDashboardStats, usePendingClaims, usePointsTable } from "@/lib/queries";
 import { useState } from "react";
 
 export default function DashboardPage() {
@@ -24,7 +25,7 @@ export default function DashboardPage() {
 }
 
 function StaffDashboard() {
-  const { user, isAdmin } = useCurrentUser();
+  const { isAdmin } = useCurrentUser();
   const stats = useDashboardStats();
   const [groupBy, setGroupBy] = useState<"session" | "week">("session");
   const trend = useAttendanceTrend({ groupBy, limit: groupBy === "week" ? 26 : 20 });
@@ -49,7 +50,7 @@ function StaffDashboard() {
 
       {stats.error && <ErrorState error={stats.error} onRetry={() => stats.refetch()} />}
 
-      {user?.playerId && <MyAttendance playerId={user.playerId} />}
+      <MyPlayerStats />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Registered players" icon={Users} loading={stats.isPending} value={d?.totalPlayers} hint="Active on the roster" />
@@ -139,27 +140,5 @@ function StaffDashboard() {
         </CardContent>
       </Card>
     </>
-  );
-}
-
-function MyAttendance({ playerId }: { playerId: string }) {
-  const player = usePlayer(playerId);
-  if (!player.data) return null;
-  const { attendance } = player.data;
-  return (
-    <Card size="sm">
-      <CardContent className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="text-sm text-muted-foreground">Your attendance</div>
-          <div className="text-2xl font-semibold">{formatPercent(attendance.percent)}</div>
-        </div>
-        <div className="text-sm text-muted-foreground">
-          {attendance.approved} of {attendance.total} sessions since you joined ·{" "}
-          <Link href={`/team/${playerId}`} className="text-foreground underline underline-offset-4">
-            View profile
-          </Link>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
