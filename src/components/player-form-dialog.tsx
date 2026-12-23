@@ -12,9 +12,11 @@ import { PlayerAvatar } from "@/components/player-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
+import { errorMessage } from "@/lib/api";
 import { FOOTBALL_POSITIONS, toDateInput } from "@/lib/format";
-import { useSavePlayer } from "@/lib/queries";
-import type { Player } from "@/lib/types";
+import { shrinkPhoto } from "@/lib/image";
+import { useSaveMyProfile, useSavePlayer } from "@/lib/queries";
+import type { MyProfile, Player } from "@/lib/types";
 
 // Position codes match sign-up and the squad planner; the older broad labels stay selectable for existing entries.
 const POSITIONS: { value: string; label: string }[] = [
@@ -45,7 +47,7 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-function defaults(player?: Player): Values {
+function defaults(player?: Player | MyProfile): Values {
   return {
     name: player?.name ?? "",
     indexNo: player?.indexNo ?? "",
@@ -72,12 +74,27 @@ export function PlayerFormDialog({ open, onOpenChange, player }: { open: boolean
   );
 }
 
-function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void }) {
-  const save = useSavePlayer(player?.id);
+/** Lets anyone edit their own details. Index number and batch are left out: only an admin changes those. */
+export function MyProfileFormDialog({ open, onOpenChange, profile }: { open: boolean; onOpenChange: (open: boolean) => void; profile: MyProfile }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        {open && <PlayerForm player={profile} own onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PlayerForm({ player, own = false, onDone }: { player?: Player | MyProfile; own?: boolean; onDone: () => void }) {
+  const savePlayer = useSavePlayer(player?.id);
+  const saveOwn = useSaveMyProfile();
+  const save = own ? saveOwn : savePlayer;
   const { register, handleSubmit, formState } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(player) });
   const fileInput = useRef<HTMLInputElement>(null);
   const [upload, setUpload] = useState<{ file: File; preview: string } | null>(null);
   const [removePic, setRemovePic] = useState(false);
+  /** While a picked photo is being shrunk, saving would leave it out. */
+  const [preparing, setPreparing] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
 
   // Release the preview URL when it is replaced or the form closes.
@@ -85,26 +102,35 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
     if (upload) URL.revokeObjectURL(upload.preview);
   }, [upload]);
 
-  const pickFile = (f: File | undefined) => {
+  const pickFile = async (f: File | undefined) => {
     setFileError(null);
     if (!f) return;
     if (!TYPES.includes(f.type)) return setFileError("Use a JPEG, PNG or WebP image.");
     if (f.size > MAX_BYTES) return setFileError("Images must be 2 MB or smaller.");
-    setUpload({ file: f, preview: URL.createObjectURL(f) });
-    setRemovePic(false);
+    setPreparing(true);
+    try {
+      const file = await shrinkPhoto(f);
+      setUpload({ file, preview: URL.createObjectURL(file) });
+      setRemovePic(false);
+    } catch (err) {
+      setFileError(errorMessage(err));
+    } finally {
+      setPreparing(false);
+    }
   };
 
   const onSubmit = (values: Values) => {
     const form = new FormData();
-    for (const [key, value] of Object.entries(values)) form.append(key, value);
+    for (const [key, value] of Object.entries(values)) {
+      if (!own || (key !== "indexNo" && key !== "batch")) form.append(key, value);
+    }
     if (upload) form.append("profilePic", upload.file);
     if (removePic && !upload) form.append("removeProfilePic", "true");
-    save.mutate(form, {
-      onSuccess: (saved) => {
-        toast.success(player ? `Saved ${saved.name}` : `Added ${saved.name} to the roster`);
-        onDone();
-      },
-    });
+    const onSuccess = (saved: Player | MyProfile) => {
+      toast.success(own ? "Profile saved" : player ? `Saved ${saved.name}` : `Added ${saved.name} to the roster`);
+      onDone();
+    };
+    save.mutate(form, { onSuccess });
   };
 
   const currentPic = upload?.preview ?? (removePic ? null : (player?.profilePicUrl ?? null));
@@ -113,9 +139,9 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
   return (
     <>
         <DialogHeader>
-          <DialogTitle>{player ? "Edit player" : "Add player"}</DialogTitle>
+          <DialogTitle>{own ? "Edit my profile" : player ? "Edit player" : "Add player"}</DialogTitle>
           <DialogDescription>
-            {player ? "Update this player's roster details." : "Players can sign up with their index number once they're on the roster."}
+            {own ? "Ask an admin to change your index number or batch." : player ? "Update this player's roster details." : "Players can sign up with their index number once they're on the roster."}
           </DialogDescription>
         </DialogHeader>
 
@@ -127,9 +153,9 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
               <PlayerAvatar player={{ name: player?.name ?? "?", profilePicUrl: currentPic }} className="size-16" />
               <div className="flex flex-col gap-1">
                 <div className="flex gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+                  <Button type="button" variant="outline" size="sm" disabled={preparing} onClick={() => fileInput.current?.click()}>
                     <ImagePlus />
-                    {currentPic ? "Change photo" : "Upload photo"}
+                    {preparing ? "Preparing photo…" : currentPic ? "Change photo" : "Upload photo"}
                   </Button>
                   {currentPic && (
                     <Button
@@ -162,7 +188,7 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
 
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField id="name" label="Full name" error={e.name} {...register("name")} className="sm:col-span-2" />
-              <TextField id="indexNo" label="Index number" error={e.indexNo} {...register("indexNo")} />
+              {!own && <TextField id="indexNo" label="Index number" error={e.indexNo} {...register("indexNo")} />}
               <TextField id="jerseyNumber" label="Jersey number" inputMode="numeric" error={e.jerseyNumber} {...register("jerseyNumber")} />
               <SelectField id="position" label="Position" error={e.position} {...register("position")}>
                 <option value="">Not set</option>
@@ -175,7 +201,7 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
               <TextField id="heightCm" label="Height (cm)" inputMode="numeric" error={e.heightCm} {...register("heightCm")} />
               <TextField id="weightKg" label="Weight (kg)" inputMode="numeric" error={e.weightKg} {...register("weightKg")} />
               <TextField id="birthday" label="Birthday" type="date" error={e.birthday} {...register("birthday")} />
-              <TextField id="batch" label="Batch" placeholder="e.g. 22" error={e.batch} {...register("batch")} />
+              {!own && <TextField id="batch" label="Batch" placeholder="e.g. 22" error={e.batch} {...register("batch")} />}
               <TextField id="contactNo" label="Contact number" type="tel" error={e.contactNo} {...register("contactNo")} />
               <TextField id="faculty" label="Faculty" error={e.faculty} {...register("faculty")} />
               <TextField id="department" label="Department" error={e.department} {...register("department")} />
@@ -187,7 +213,7 @@ function PlayerForm({ player, onDone }: { player?: Player; onDone: () => void })
           <Button variant="outline" onClick={onDone} disabled={save.isPending}>
             Cancel
           </Button>
-          <Button type="submit" form="player-form" disabled={save.isPending}>
+          <Button type="submit" form="player-form" disabled={save.isPending || preparing}>
             {save.isPending ? "Saving…" : player ? "Save changes" : "Add player"}
           </Button>
         </DialogFooter>

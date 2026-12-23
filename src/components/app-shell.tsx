@@ -39,9 +39,15 @@ const NAV = [
   { href: "/progress", label: "Progress", icon: BarChart3 },
 ];
 
+/** The only pages players can open. */
+const PLAYER_NAV = [
+  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
+  { href: "/profile", label: "My profile", icon: UserRound },
+];
+
 function NavLinks({ onNavigate, className, role }: { onNavigate?: () => void; className?: string; role?: User["role"] }) {
   const pathname = usePathname();
-  const links = role === undefined ? [] : role === "PLAYER" ? [{ ...NAV[0]!, label: "Home" }] : NAV;
+  const links = role === undefined ? [] : role === "PLAYER" ? PLAYER_NAV : NAV;
   const waiting = useApprovalCount(role === "ADMIN" || role === "MANAGER").data?.total ?? 0;
   return (
     <nav className={className}>
@@ -75,7 +81,6 @@ function NavLinks({ onNavigate, className, role }: { onNavigate?: () => void; cl
 }
 
 function UserMenu({ user }: { user: User }) {
-  const router = useRouter();
   const logout = useLogout();
   const name = user.player?.name ?? (user.role === "ADMIN" ? "Admin" : user.email);
 
@@ -99,16 +104,11 @@ function UserMenu({ user }: { user: User }) {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        {user.playerId && (
-          <DropdownMenuItem render={<Link href={`/team/${user.playerId}`} />}>
-            <UserRound />
-            My profile
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          variant="destructive"
-          onClick={() => logout.mutate(undefined, { onSettled: () => router.replace("/login") })}
-        >
+        <DropdownMenuItem render={<Link href="/profile" />}>
+          <UserRound />
+          My profile
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" disabled={logout.isPending} onClick={() => logout.mutate()}>
           <LogOut />
           Log out
         </DropdownMenuItem>
@@ -127,12 +127,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // A stale or invalid cookie: clear it so the proxy stops treating us as logged in.
   const unauthorized = me.error instanceof ApiError && me.error.status === 401;
   useEffect(() => {
-    if (unauthorized) logout.mutate(undefined, { onSettled: () => router.replace("/login") });
+    if (unauthorized) logout.mutate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unauthorized]);
 
   const user = me.data;
-  const playerOutsideAttendance = user?.role === "PLAYER" && pathname !== "/dashboard";
+  const playerOutsideAttendance = user?.role === "PLAYER" && !PLAYER_NAV.some((link) => link.href === pathname);
 
   useEffect(() => {
     if (playerOutsideAttendance) router.replace("/dashboard");
@@ -170,7 +170,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {user?.playerId && user.playerConfirmedAt && <NotificationBell />}
             {user?.role !== "PLAYER" && <ThemeToggle className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white" />}
             {user?.role === "PLAYER" ? (
-              <Button variant="ghost" className="gap-2 text-white hover:bg-white/10 hover:text-white" onClick={() => logout.mutate(undefined, { onSettled: () => router.replace("/login") })}>
+              <Button variant="ghost" className="gap-2 text-white hover:bg-white/10 hover:text-white" disabled={logout.isPending} onClick={() => logout.mutate()}>
                 <LogOut className="size-4" /> Log out
               </Button>
             ) : user ? <UserMenu user={user} /> : <Skeleton className="size-8 rounded-full bg-white/10" />}

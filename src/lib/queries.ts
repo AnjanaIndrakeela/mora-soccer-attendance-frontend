@@ -1,7 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { api, qs } from "./api";
+import { toast } from "sonner";
+import { api, errorMessage, qs } from "./api";
 import type {
   Approvals,
   AppNotification,
@@ -52,6 +53,15 @@ function useInvalidate() {
 
 export function useMyProfile(enabled = true) {
   return useQuery({ queryKey: keys.myProfile, queryFn: () => api<MyProfile>("/me/profile"), enabled });
+}
+
+/** Saves the signed-in user's own details (multipart, photo as `profilePic`). */
+export function useSaveMyProfile() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (form: FormData) => api<MyProfile>("/me/profile", { method: "PATCH", body: form }),
+    onSuccess: () => invalidate(keys.me, keys.players, keys.stats),
+  });
 }
 
 /** Refetches every minute so session statuses and new notifications show up without a reload. */
@@ -210,11 +220,15 @@ export function useGoogleRegister() {
   });
 }
 
+/**
+ * Logs out, then loads the login page from scratch so nothing of this account stays in memory.
+ * If the server can't be reached the cookie is still valid, so stay put and say so.
+ */
 export function useLogout() {
-  const client = useQueryClient();
   return useMutation({
     mutationFn: () => api<void>("/auth/logout", { method: "POST" }),
-    onSettled: () => client.clear(),
+    onSuccess: () => window.location.replace("/login"),
+    onError: (err) => toast.error(`You're still logged in. ${errorMessage(err)}`),
   });
 }
 
@@ -290,12 +304,12 @@ export function useSetUserRole() {
   });
 }
 
-/** Admin permanently deletes a confirmed player's or manager's login; the roster entry stays. */
+/** Admin permanently deletes a confirmed player's or manager's login; the roster entry becomes inactive. */
 export function useDeleteAccount() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (userId: string) => api<void>(`/users/${userId}/account`, { method: "DELETE" }),
-    onSuccess: () => invalidate(keys.players, keys.approvals, keys.sessions, keys.matches),
+    onSuccess: () => invalidate(keys.players, keys.stats, keys.approvals, keys.sessions, keys.matches),
   });
 }
 

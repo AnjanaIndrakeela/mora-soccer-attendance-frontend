@@ -119,13 +119,20 @@ export interface MyProfile {
   indexNo: string;
   jerseyNumber: number | null;
   position: string | null;
+  heightCm: number | null;
+  weightKg: number | null;
   birthday: string | null;
   batch: string | null;
+  department: string | null;
+  faculty: string | null;
+  contactNo: string | null;
   profilePicUrl: string | null;
   isActive: boolean;
   joinedAt: string;
   positions: { position: string; isPrimary: boolean }[];
   confirmed: boolean;
+  /** False while claiming an entry an admin added: it can be edited once the claim is confirmed. */
+  canEdit: boolean;
 }
 
 /** A confirmed player's home page (GET /me/home). */

@@ -53,6 +53,7 @@ The backend's `CLIENT_URL` must be this app's URL: it is used for CORS, QR-code 
 | `/login`, `/register`, `/forgot-password`, `/reset-password` | Everyone | Auth. Sign-up requires an index number already on the roster. |
 | `/dashboard` | Admins and managers; players see attendance instructions only | Staff dashboard; player landing page directs them to the session QR/form. |
 | `/team`, `/team/[id]` | Admins and managers | Roster, player details, account approvals and role management. |
+| `/profile` | Everyone | Your own details and photo, with an edit form. Only an admin can change an index number or batch. |
 | `/sessions`, `/sessions/[id]/review` | Admins and managers | Session list, Google Form QR/link, review, approve, reject and finalize. Form submissions include the selected presence status and special note. |
 | `/tournaments`, `/points`, `/squad`, `/performance/[id]`, `/set-pieces`, `/progress` | Admins and managers | Staff-only tournament, performance, recommendation and attendance analytics features. |
 | Google Form link or session QR | Players | Three fields only: index number, Present/Absent dropdown, and optional special note. No system login is required. |

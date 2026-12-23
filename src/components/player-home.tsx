@@ -5,7 +5,7 @@ import { Countdown } from "@/components/countdown";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { NotificationItem } from "@/components/notification-bell";
 import { PageHeader } from "@/components/page-header";
-import { PlayerAvatar } from "@/components/player-avatar";
+import { ProfileCard } from "@/components/profile-card";
 import { AttendanceStatusBadge, SessionStatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,14 +14,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatDateTime,
   formatPercent,
-  formatPlainDate,
   formatTime,
   formatWeekdayDate,
-  positionLabel,
   SESSION_TYPE_LABELS,
 } from "@/lib/format";
 import { useMarkNotificationsRead, useMyHome, useMyProfile, useNotifications } from "@/lib/queries";
-import type { MyProfile } from "@/lib/types";
 
 /** A player's home: a waiting screen until an admin confirms the account, then their own attendance and schedule. */
 export function PlayerHome({ confirmed }: { confirmed: boolean }) {
@@ -40,7 +37,7 @@ function AwaitingConfirmation() {
             <CardTitle>Awaiting confirmation</CardTitle>
             <CardDescription>
               An admin will check your details. Once confirmed, this page shows your attendance, upcoming practice sessions, matches and
-              notifications. If something below is wrong, tell your admin.
+              notifications. If your index number or batch is wrong, tell your admin.
             </CardDescription>
           </div>
         </CardHeader>
@@ -53,37 +50,6 @@ function AwaitingConfirmation() {
         <Skeleton className="h-48" />
       )}
     </>
-  );
-}
-
-function ProfileCard({ profile }: { profile: MyProfile }) {
-  const rows: [string, string][] = [
-    ["Index number", profile.indexNo],
-    ["Jersey number", profile.jerseyNumber == null ? "Not set" : `#${profile.jerseyNumber}`],
-    ["Playing position", positionLabel(profile.positions.find((p) => p.isPrimary)?.position ?? profile.position)],
-    ["Batch", profile.batch ?? "Not set"],
-    ["Birthday", profile.birthday ? formatPlainDate(profile.birthday) : "Not set"],
-  ];
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center gap-4">
-        <PlayerAvatar player={profile} className="size-16" />
-        <div>
-          <CardTitle>{profile.name}</CardTitle>
-          <CardDescription>Your player profile</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <dl className="grid gap-3 sm:grid-cols-2">
-          {rows.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="font-medium">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </CardContent>
-    </Card>
   );
 }
 

@@ -314,7 +314,7 @@ export default function PlayerPage() {
               open={confirmDelete}
               onOpenChange={setConfirmDelete}
               title={`Delete ${p.name}'s account?`}
-              description={`This permanently deletes the login ${p.account.email}${p.isManager ? " and their manager access" : ""}. It can't be undone. Their team entry, attendance and points stay, and they can sign up again with the same index number while that entry is active.`}
+              description={`This permanently deletes the login ${p.account.email}${p.isManager ? " and their manager access" : ""}. It can't be undone. Their team entry becomes inactive, so past sessions and matches stay correct. If they sign up again with the same email or index number, they start as a completely new player.`}
               confirmLabel="Delete account"
               destructive
               pending={deleteAccount.isPending}

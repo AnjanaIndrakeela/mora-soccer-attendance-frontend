@@ -13,7 +13,9 @@ import { AuthDivider, GoogleSignInButton, googleSignInEnabled } from "@/componen
 import { PlayerAvatar } from "@/components/player-avatar";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
+import { errorMessage } from "@/lib/api";
 import { FOOTBALL_POSITIONS, teamToday } from "@/lib/format";
+import { shrinkPhoto } from "@/lib/image";
 import { useGoogleRegister, useRegister } from "@/lib/queries";
 import { AuthCard } from "../auth-card";
 
@@ -57,16 +59,25 @@ function RegisterForm() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
   useEffect(() => () => {
     if (photo) URL.revokeObjectURL(photo.preview);
   }, [photo]);
 
-  const pickPhoto = (f: File | undefined) => {
+  const pickPhoto = async (f: File | undefined) => {
     if (!f) return;
     if (!PHOTO_TYPES.includes(f.type)) return setPhotoError("Use a JPEG, PNG or WebP image.");
     if (f.size > MAX_PHOTO_BYTES) return setPhotoError("The photo must be 2 MB or smaller.");
-    setPhotoError(null);
-    setPhoto({ file: f, preview: URL.createObjectURL(f) });
+    setPreparing(true);
+    try {
+      const file = await shrinkPhoto(f);
+      setPhotoError(null);
+      setPhoto({ file, preview: URL.createObjectURL(file) });
+    } catch (err) {
+      setPhotoError(errorMessage(err));
+    } finally {
+      setPreparing(false);
+    }
   };
   /** The photo isn't a form field, so check it alongside the form's own validation. */
   const requirePhoto = () => {
@@ -100,7 +111,7 @@ function RegisterForm() {
     googleRegister.mutate(form, { onSuccess: () => router.replace(next) });
   };
   const error = registerUser.error ?? googleRegister.error;
-  const pending = registerUser.isPending || googleRegister.isPending;
+  const pending = preparing || registerUser.isPending || googleRegister.isPending;
   const e = formState.errors;
 
   return (
@@ -117,7 +128,7 @@ function RegisterForm() {
             <div className="flex flex-col gap-1">
               <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => fileInput.current?.click()}>
                 <ImagePlus />
-                {photo ? "Change photo" : "Upload photo"}
+                {preparing ? "Preparing photo…" : photo ? "Change photo" : "Upload photo"}
               </Button>
               <p className={photoError ? "text-xs text-destructive" : "text-xs text-muted-foreground"} role={photoError ? "alert" : undefined}>
                 {photoError ?? "A clear face photo. JPEG, PNG or WebP, up to 2 MB."}
