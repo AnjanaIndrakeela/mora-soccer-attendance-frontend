@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarX, Pencil, ShieldCheck, ShieldMinus, Swords, UserX } from "lucide-react";
+import { ArrowLeft, CalendarX, Pencil, ShieldCheck, ShieldMinus, Swords, Trash2, UserX } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -22,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { errorMessage } from "@/lib/api";
 import { formatDate, formatPercent, formatPlainDate, formatTime, SESSION_TYPE_LABELS } from "@/lib/format";
 import { formatPoints, POINTS } from "@/lib/points";
-import { useDeactivatePlayer, usePlayer, useSavePlayer, useSetUserRole } from "@/lib/queries";
+import { useDeactivatePlayer, useDeleteAccount, usePlayer, useSavePlayer, useSetUserRole } from "@/lib/queries";
 
 export default function PlayerPage() {
   const { id } = useParams<{ id: string }>();
@@ -34,6 +34,8 @@ export default function PlayerPage() {
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const setRole = useSetUserRole();
   const [confirmRole, setConfirmRole] = useState(false);
+  const deleteAccount = useDeleteAccount();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (player.error) return <ErrorState error={player.error} onRetry={() => player.refetch()} />;
   if (player.isPending) return <Skeleton className="h-64" />;
@@ -114,6 +116,12 @@ export default function PlayerPage() {
                 }}
               >
                 Reactivate
+              </Button>
+            )}
+            {p.account?.confirmed && p.account.role !== "ADMIN" && (
+              <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
+                <Trash2 />
+                Delete account
               </Button>
             )}
           </>}
@@ -298,6 +306,26 @@ export default function PlayerPage() {
                     onError: (err) => toast.error(errorMessage(err)),
                   },
                 )
+              }
+            />
+          )}
+          {p.account && (
+            <ConfirmDialog
+              open={confirmDelete}
+              onOpenChange={setConfirmDelete}
+              title={`Delete ${p.name}'s account?`}
+              description={`This permanently deletes the login ${p.account.email}${p.isManager ? " and their manager access" : ""}. It can't be undone. Their team entry, attendance and points stay, and they can sign up again with the same index number while that entry is active.`}
+              confirmLabel="Delete account"
+              destructive
+              pending={deleteAccount.isPending}
+              onConfirm={() =>
+                deleteAccount.mutate(p.account!.id, {
+                  onSuccess: () => {
+                    toast.success(`Deleted ${p.name}'s account`);
+                    setConfirmDelete(false);
+                  },
+                  onError: (err) => toast.error(errorMessage(err)),
+                })
               }
             />
           )}

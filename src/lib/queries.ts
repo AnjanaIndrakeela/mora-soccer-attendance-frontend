@@ -290,6 +290,15 @@ export function useSetUserRole() {
   });
 }
 
+/** Admin permanently deletes a confirmed player's or manager's login; the roster entry stays. */
+export function useDeleteAccount() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (userId: string) => api<void>(`/users/${userId}/account`, { method: "DELETE" }),
+    onSuccess: () => invalidate(keys.players, keys.approvals, keys.sessions, keys.matches),
+  });
+}
+
 // ---------- Sessions & attendance ----------
 
 export function useSessions(params: { limit?: number; status?: SessionStatus } = {}) {
