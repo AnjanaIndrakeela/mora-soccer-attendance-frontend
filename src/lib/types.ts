@@ -133,6 +133,7 @@ export interface MyProfile {
   confirmed: boolean;
   /** False while claiming an entry an admin added: it can be edited once the claim is confirmed. */
   canEdit: boolean;
+  latestProfileChange: { id: string; proposed: Record<string, unknown>; submittedAt: string; approvalStatus: ApprovalStatus; rejectionReason: string | null } | null;
 }
 
 /** A confirmed player's home page (GET /me/home). */
@@ -324,6 +325,29 @@ export interface Approvals {
     submittedBy: { id: string; email: string; player: { name: string } | null } | null;
   })[];
   pendingSignUps: number;
+  profileChanges: ProfileChangeRequest[];
+}
+
+export interface ProfileChangeRequest {
+  id: string;
+  proposed: Record<string, unknown>;
+  submittedAt: string;
+  player: {
+    id: string;
+    name: string;
+    indexNo: string;
+    jerseyNumber: number | null;
+    position: string | null;
+    heightCm: number | null;
+    weightKg: number | null;
+    birthday: string | null;
+    batch: string | null;
+    department: string | null;
+    faculty: string | null;
+    contactNo: string | null;
+    profilePicUrl: string | null;
+    user: { email: string } | null;
+  };
 }
 
 /** GET /sessions/:id/batch-lists: each batch's attendance for one session and its list's status. */

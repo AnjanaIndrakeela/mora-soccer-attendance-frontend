@@ -45,7 +45,7 @@ function AwaitingConfirmation() {
       {profile.error ? (
         <ErrorState error={profile.error} onRetry={() => profile.refetch()} />
       ) : profile.data ? (
-        <ProfileCard profile={profile.data} />
+        <ProfileCard profile={profile.data} approvalRequired />
       ) : (
         <Skeleton className="h-48" />
       )}

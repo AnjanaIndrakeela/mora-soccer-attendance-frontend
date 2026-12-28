@@ -60,7 +60,7 @@ export function useSaveMyProfile() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (form: FormData) => api<MyProfile>("/me/profile", { method: "PATCH", body: form }),
-    onSuccess: () => invalidate(keys.me, keys.players, keys.stats),
+    onSuccess: () => invalidate(keys.me, keys.players, keys.stats, keys.approvals),
   });
 }
 
@@ -139,6 +139,19 @@ export function useWithdrawRequest() {
     mutationFn: ({ kind, id }: { kind: "session" | "match"; id: string }) =>
       api<void>(`/${kind === "session" ? "sessions" : "matches"}/${id}`, { method: "DELETE" }),
     onSuccess: () => invalidate(keys.approvals),
+  });
+}
+
+/** Admin approves or rejects a player's proposed profile update. */
+export function useReviewProfileChange() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, approve, reason }: { id: string; approve: boolean; reason?: string }) =>
+      api<{ id: string; approvalStatus: "APPROVED" | "REJECTED" }>(`/approvals/profile-changes/${id}/${approve ? "approve" : "reject"}`, {
+        method: "POST",
+        body: approve ? undefined : { reason },
+      }),
+    onSuccess: () => invalidate(keys.approvals, keys.myProfile, keys.players, keys.stats),
   });
 }
 
