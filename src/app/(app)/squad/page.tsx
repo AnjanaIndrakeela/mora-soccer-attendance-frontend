@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
@@ -15,6 +15,8 @@ import type { Match } from "@/lib/types";
 type Formation = "4-3-3" | "4-4-2" | "4-2-3-1";
 type Candidate = { id: string; name: string; jerseyNumber: number | null; primaryPosition: string; score: number; form: number; coach: number; attendance: number | null; eligible: string[]; strengths: string[]; concerns: string[]; availability: string; availabilityReason: string | null };
 type Slot = { position: string; player: Candidate | null; alternatives: Candidate[]; explanation?: string };
+type PlanDraft = { key: string; starters: { playerId: string; position: string }[]; substitutes: string[]; overrideReason: string };
+type AvailabilityValues = Record<string, { status: string; reason: string }>;
 type Recommendation = { match: { id: string; opponent: string; date: string }; formation: Formation; starters: Slot[]; substitutes: Candidate[]; eligiblePlayers: Candidate[]; confidence: number; eligibleCount: number; excluded: { playerId: string; status: string; reason: string | null }[]; availability: { playerId: string; status: string; reason: string | null }[]; complete: boolean; savedPlan: { formation: string; starters: { playerId: string; position: string }[]; substitutes: string[]; overrideReason: string | null } | null };
 const FORMATIONS: Formation[] = ["4-3-3", "4-4-2", "4-2-3-1"];
 const AVAILABILITY = ["AVAILABLE", "DOUBTFUL", "INJURED", "SUSPENDED", "ACADEMIC", "PERSONAL", "OTHER"];
@@ -24,44 +26,41 @@ export default function SquadPage() {
   const { isAdmin, isManager } = useCurrentUser();
   const canManage = isAdmin || isManager;
   const client = useQueryClient();
-  const [matchId, setMatchId] = useState("");
+  const [selectedMatchId, setMatchId] = useState("");
   const [formation, setFormation] = useState<Formation>("4-3-3");
-  const [overrideReason, setOverrideReason] = useState("");
-  const [starters, setStarters] = useState<{ playerId: string; position: string }[] | null>(null);
-  const [substitutes, setSubstitutes] = useState<string[] | null>(null);
-  const [availability, setAvailability] = useState<Record<string, { status: string; reason: string }>>({});
-  const [availabilityLoadedFor, setAvailabilityLoadedFor] = useState("");
+  const [planDraft, setPlanDraft] = useState<PlanDraft | null>(null);
+  const [availabilityDraft, setAvailabilityDraft] = useState<{ matchId: string; values: AvailabilityValues } | null>(null);
   const [performances, setPerformances] = useState<Record<string, Record<string, string | boolean>>>({});
   const [event, setEvent] = useState({ teamContext: "OUR_TEAM", type: "FREE_KICK", ourPlayerId: "", xCoordinate: null as number | null, yCoordinate: null as number | null, shotZone: "", outcome: "GOAL" });
   const [positionChoices, setPositionChoices] = useState<Record<string, string[]>>({});
   const matches = useQuery({ queryKey: ["matches", "all"], queryFn: () => api<Match[]>("/matches?limit=200") });
+  const matchId = selectedMatchId || matches.data?.[0]?.id || "";
   const playersQuery = usePlayers({ limit: 500 });
   const players = playersQuery.data?.items ?? [];
   const recommendation = useQuery({ queryKey: ["recommendation", matchId, formation], queryFn: () => api<Recommendation>(`/matches/${matchId}/recommendation${qs({ formation })}`), enabled: Boolean(matchId) });
   const squad = recommendation.data;
-
-  useEffect(() => {
-    setStarters(null);
-    setSubstitutes(null);
-    setOverrideReason("");
-  }, [matchId, formation]);
-  useEffect(() => {
-    if (matches.data && !matchId) setMatchId(matches.data[0]?.id ?? "");
-  }, [matches.data, matchId]);
-  useEffect(() => {
-    if (!squad || starters) return;
-    const saved = squad.savedPlan?.formation === formation ? squad.savedPlan : null;
-    setStarters(saved?.starters ?? squad.starters.map((slot) => ({ playerId: slot.player?.id ?? "", position: slot.position })));
-    setSubstitutes(saved?.substitutes ?? squad.substitutes.map((p) => p.id));
-    setOverrideReason(saved?.overrideReason ?? "");
-  }, [squad, starters]);
-  useEffect(() => {
-    if (!squad || availabilityLoadedFor === matchId) return;
-    const current: Record<string, { status: string; reason: string }> = {};
-    squad.availability.forEach((p) => { current[p.playerId] = { status: p.status, reason: p.reason ?? "" }; });
-    setAvailability(current);
-    setAvailabilityLoadedFor(matchId);
-  }, [squad, matchId, availabilityLoadedFor]);
+  const planKey = `${matchId}:${formation}`;
+  const initialPlan = useMemo<PlanDraft>(() => {
+    const saved = squad?.savedPlan?.formation === formation ? squad.savedPlan : null;
+    return {
+      key: planKey,
+      starters: saved?.starters ?? squad?.starters.map((slot) => ({ playerId: slot.player?.id ?? "", position: slot.position })) ?? [],
+      substitutes: saved?.substitutes ?? squad?.substitutes.map((p) => p.id) ?? [],
+      overrideReason: saved?.overrideReason ?? "",
+    };
+  }, [formation, planKey, squad]);
+  const plan = planDraft?.key === planKey ? planDraft : initialPlan;
+  const availabilityDefaults = useMemo<AvailabilityValues>(() => Object.fromEntries(
+    (squad?.availability ?? []).map((player) => [player.playerId, { status: player.status, reason: player.reason ?? "" }]),
+  ), [squad]);
+  const availability = availabilityDraft?.matchId === matchId ? availabilityDraft.values : availabilityDefaults;
+  const updatePlan = (changes: Partial<Omit<PlanDraft, "key">>) =>
+    setPlanDraft((current) => ({ ...(current?.key === planKey ? current : initialPlan), ...changes, key: planKey }));
+  const updateAvailability = (playerId: string, changes: Partial<{ status: string; reason: string }>) =>
+    setAvailabilityDraft((current) => {
+      const values = current?.matchId === matchId ? current.values : availabilityDefaults;
+      return { matchId, values: { ...values, [playerId]: { status: values[playerId]?.status ?? "AVAILABLE", reason: values[playerId]?.reason ?? "", ...changes } } };
+    });
 
   const candidates = useMemo(() => {
     if (!squad) return [];
@@ -69,9 +68,9 @@ export default function SquadPage() {
   }, [squad]);
   const refresh = () => client.invalidateQueries({ queryKey: ["recommendation", matchId] });
   async function savePlan() {
-    if (!starters || starters.length !== 11) return toast.error("Choose a player for every starting position");
+    if (plan.starters.length !== 11) return toast.error("Choose a player for every starting position");
     try {
-      await api(`/matches/${matchId}/squad`, { method: "PUT", body: { formation, starters, substitutes: substitutes ?? [], overrideReason: overrideReason || null } });
+      await api(`/matches/${matchId}/squad`, { method: "PUT", body: { formation, starters: plan.starters, substitutes: plan.substitutes, overrideReason: plan.overrideReason || null } });
       toast.success("Squad saved");
       refresh();
     } catch (error) { toast.error(errorMessage(error)); }
@@ -120,21 +119,21 @@ export default function SquadPage() {
     {!matchId ? <Card><CardContent className="py-10 text-center text-muted-foreground">Create a match in Tournaments to start planning a squad.</CardContent></Card> : <>
       <Card><CardHeader><CardTitle>{squad?.savedPlan?.formation === formation ? "Approved starting XI" : "Recommended starting XI"}</CardTitle><CardDescription>Position fit, role-based performance, recent form and training attendance inform each choice. Existing participation points are separate.</CardDescription></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {squad?.starters.map((slot, index) => {
-          const selected = starters?.[index]?.playerId ?? slot.player?.id ?? "";
+          const selected = plan.starters[index]?.playerId ?? slot.player?.id ?? "";
           const options = [...new Map([...candidates, ...(slot.player ? [slot.player] : []), ...slot.alternatives].map((p) => [p.id, p])).values()];
           return <div key={`${slot.position}-${index}`} className="rounded-xl border p-3"><div className="mb-2 flex items-center justify-between"><strong>{slot.position}</strong><span className="text-xs text-muted-foreground">{slot.player?.score ?? "—"}/100</span></div>
-            <select disabled={!canManage} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={selected} onChange={(e) => setStarters((old) => { const next = [...(old ?? [])]; next[index] = { playerId: e.target.value, position: slot.position }; return next; })}>
+            <select disabled={!canManage} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={selected} onChange={(e) => { const next = [...plan.starters]; next[index] = { playerId: e.target.value, position: slot.position }; updatePlan({ starters: next }); }}>
               <option value="">No compatible player</option>{options.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.primaryPosition ?? p.eligible[0] ?? "position missing"} · {p.score}</option>)}
             </select><p className="mt-2 text-xs text-muted-foreground">{selected === slot.player?.id ? slot.explanation : "Coach selection"}</p>{slot.player?.strengths.length ? <p className="mt-1 text-xs text-emerald-700">Strengths: {slot.player.strengths.join(" · ")}</p> : null}{slot.player?.concerns.length ? <p className="mt-1 text-xs text-amber-700">Concerns: {slot.player.concerns.join(" · ")}</p> : null}{slot.player?.availability === "DOUBTFUL" && <p className="mt-1 text-xs text-amber-600">Doubtful: {slot.player.availabilityReason || "availability uncertain"}</p>}
           </div>;
         })}
       </CardContent><CardContent className="grid gap-4 border-t pt-4 md:grid-cols-[1fr_auto]">
-        <div><h3 className="mb-2 font-semibold">Substitutes · up to 14</h3><div className="flex flex-wrap gap-2">{(squad?.substitutes ?? []).map((p) => { const checked = (substitutes ?? []).includes(p.id); return <label key={p.id} className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm"><input type="checkbox" disabled={!canManage} checked={checked} onChange={(e) => setSubstitutes((old) => e.target.checked ? [...(old ?? []), p.id].slice(0, 14) : (old ?? []).filter((id) => id !== p.id))} />{p.name}<span className="text-muted-foreground">{p.primaryPosition || p.eligible[0]} · {p.score}</span></label>; })}</div></div>
-        {canManage && <div className="flex min-w-52 flex-col gap-2"><Input value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} placeholder="Reason for coach changes (optional)" /><Button onClick={savePlan}>Approve and save squad</Button></div>}
+        <div><h3 className="mb-2 font-semibold">Substitutes · up to 14</h3><div className="flex flex-wrap gap-2">{(squad?.substitutes ?? []).map((p) => { const checked = plan.substitutes.includes(p.id); return <label key={p.id} className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm"><input type="checkbox" disabled={!canManage} checked={checked} onChange={(e) => updatePlan({ substitutes: e.target.checked ? [...plan.substitutes, p.id].slice(0, 14) : plan.substitutes.filter((id) => id !== p.id) })} />{p.name}<span className="text-muted-foreground">{p.primaryPosition || p.eligible[0]} · {p.score}</span></label>; })}</div></div>
+        {canManage && <div className="flex min-w-52 flex-col gap-2"><Input value={plan.overrideReason} onChange={(e) => updatePlan({ overrideReason: e.target.value })} placeholder="Reason for coach changes (optional)" /><Button onClick={savePlan}>Approve and save squad</Button></div>}
       </CardContent></Card>
       {squad?.excluded.length ? <p className="text-sm text-muted-foreground">{squad.excluded.length} player(s) excluded by availability status.</p> : null}
       {canManage && <div className="grid gap-4 xl:grid-cols-2">
-        <Card><CardHeader><CardTitle>Match availability</CardTitle><CardDescription>Only available and doubtful players are considered for recommendations.</CardDescription></CardHeader><CardContent className="flex flex-col gap-2">{players.map((p) => <div key={p.id} className="grid grid-cols-[1fr_140px_1fr] items-center gap-2"><span className="truncate text-sm">{p.name}</span><select className="h-8 rounded-md border bg-background px-2 text-sm" value={availability[p.id]?.status ?? "AVAILABLE"} onChange={(e) => setAvailability((old) => ({ ...old, [p.id]: { status: e.target.value, reason: old[p.id]?.reason ?? "" } }))}>{AVAILABILITY.map((s) => <option key={s}>{s}</option>)}</select><Input aria-label={`${p.name} availability reason`} placeholder="Reason (optional)" value={availability[p.id]?.reason ?? ""} onChange={(e) => setAvailability((old) => ({ ...old, [p.id]: { status: old[p.id]?.status ?? "AVAILABLE", reason: e.target.value } }))} /></div>)}<Button className="mt-2 self-end" onClick={saveAvailability}>Save availability</Button></CardContent></Card>
+        <Card><CardHeader><CardTitle>Match availability</CardTitle><CardDescription>Only available and doubtful players are considered for recommendations.</CardDescription></CardHeader><CardContent className="flex flex-col gap-2">{players.map((p) => <div key={p.id} className="grid grid-cols-[1fr_140px_1fr] items-center gap-2"><span className="truncate text-sm">{p.name}</span><select className="h-8 rounded-md border bg-background px-2 text-sm" value={availability[p.id]?.status ?? "AVAILABLE"} onChange={(e) => updateAvailability(p.id, { status: e.target.value })}>{AVAILABILITY.map((s) => <option key={s}>{s}</option>)}</select><Input aria-label={`${p.name} availability reason`} placeholder="Reason (optional)" value={availability[p.id]?.reason ?? ""} onChange={(e) => updateAvailability(p.id, { reason: e.target.value })} /></div>)}<Button className="mt-2 self-end" onClick={saveAvailability}>Save availability</Button></CardContent></Card>
         <Card><CardHeader><CardTitle>Player positions</CardTitle><CardDescription>Choose a primary position first, then add secondary positions. The original primary stays selected when you add another role.</CardDescription></CardHeader><CardContent className="flex flex-col gap-3">{players.map((p) => <div key={p.id} className="grid grid-cols-[minmax(90px,1fr)_minmax(150px,2fr)_auto] items-center gap-2"><span className="truncate text-sm">{p.name}<span className="block text-xs text-muted-foreground">Primary: {positionChoices[p.id]?.[0] ?? (["GK", "CB", "LB", "RB", "DM", "CM", "AM", "LW", "RW", "ST"].includes(p.position ?? "") ? p.position : "Not set")}</span></span><select multiple aria-label={`${p.name} positions; first selected position is primary`} className="h-20 rounded-md border bg-background px-2 text-sm" value={positionChoices[p.id] ?? (p.position && ["GK", "CB", "LB", "RB", "DM", "CM", "AM", "LW", "RW", "ST"].includes(p.position) ? [p.position] : [])} onChange={(e) => setPositionChoices((old) => { const selected = Array.from(e.target.selectedOptions).map((o) => o.value); const previousPrimary = old[p.id]?.[0] ?? (p.position && selected.includes(p.position) ? p.position : ""); const primary = selected.includes(previousPrimary) ? previousPrimary : selected[0]; return { ...old, [p.id]: primary ? [primary, ...selected.filter((position) => position !== primary)] : [] }; })}>{["GK", "CB", "LB", "RB", "DM", "CM", "AM", "LW", "RW", "ST"].map((position) => <option key={position} value={position}>{position}</option>)}</select><Button variant="outline" size="sm" onClick={() => savePositions(p.id)}>Save</Button></div>)}</CardContent></Card>
         <Card><CardHeader><CardTitle>Post-match player statistics</CardTitle><CardDescription>Coach rating is a major signal; enter only stats your team can collect reliably.</CardDescription></CardHeader><CardContent className="overflow-x-auto"><table className="w-full min-w-[730px] text-xs"><thead><tr>{["Played", "Player", "Start", "Mins", "Goals", "Shots", "On target", "YC", "RC", "Coach /10"].map((h) => <th key={h} className="p-1 text-left">{h}</th>)}</tr></thead><tbody>{players.map((p) => <tr key={p.id} className="border-t"><td className="p-1"><input type="checkbox" checked={Boolean(performances[p.id]?.played)} onChange={(e) => setPerformances((old) => ({ ...old, [p.id]: { ...old[p.id], played: e.target.checked } }))} /></td><td className="p-1">{p.name}</td><td className="p-1"><input type="checkbox" checked={Boolean(performances[p.id]?.started)} onChange={(e) => updateStat(p.id, "started", e.target.checked)} /></td>{["minutes", "goals", "shots", "shotsOnTarget", "yellowCards", "redCards", "coachRating"].map((f) => <td key={f} className="p-1"><Input type="number" min="0" max={f === "coachRating" ? 10 : undefined} className="h-7 w-16 px-1" value={String(performances[p.id]?.[f] ?? "")} onChange={(e) => updateStat(p.id, f, e.target.value)} /></td>)}</tr>)}</tbody></table><Button className="mt-3" onClick={savePerformances}>Save match report</Button></CardContent></Card>
       </div>}

@@ -8,6 +8,7 @@ import { useCurrentUser } from "@/components/app-shell";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { PendingClaims } from "@/components/pending-claims";
+import { PendingProfileChanges } from "@/components/pending-profile-changes";
 import { SessionFormDialog } from "@/components/session-form-dialog";
 import { MatchDialog } from "@/components/tournament-dialogs";
 import { Badge } from "@/components/ui/badge";
@@ -82,7 +83,7 @@ export default function ApprovalsPage() {
   const requester = (r: SessionRequest | MatchRequest) =>
     r.createdBy ? `Requested by ${r.createdBy.player?.name ?? r.createdBy.email}${r.createdBy.player?.batch ? ` (batch ${r.createdBy.player.batch})` : ""}` : "";
 
-  const empty = d && !d.sessions.length && !d.matches.length && !d.batchLists.length && !d.pendingSignUps;
+  const empty = d && !d.sessions.length && !d.matches.length && !d.batchLists.length && !d.pendingSignUps && !d.profileChanges.length;
 
   return (
     <>
@@ -90,12 +91,13 @@ export default function ApprovalsPage() {
         title="Approvals"
         description={
           isAdmin
-            ? "Sign-ups, session and match requests from managers, and batch attendance lists waiting for you."
+            ? "Sign-ups, player profile changes, manager requests, and batch attendance lists waiting for you."
             : `Sign-ups from batch ${d?.batch ?? "…"}, and the sessions, matches and attendance lists you sent to the admin.`
         }
       />
 
       <PendingClaims />
+      {isAdmin && <PendingProfileChanges requests={d?.profileChanges ?? []} />}
 
       {!d ? (
         <Skeleton className="h-64" />

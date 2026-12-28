@@ -75,17 +75,17 @@ export function PlayerFormDialog({ open, onOpenChange, player }: { open: boolean
 }
 
 /** Lets anyone edit their own details. Index number and batch are left out: only an admin changes those. */
-export function MyProfileFormDialog({ open, onOpenChange, profile }: { open: boolean; onOpenChange: (open: boolean) => void; profile: MyProfile }) {
+export function MyProfileFormDialog({ open, onOpenChange, profile, approvalRequired }: { open: boolean; onOpenChange: (open: boolean) => void; profile: MyProfile; approvalRequired: boolean }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-        {open && <PlayerForm player={profile} own onDone={() => onOpenChange(false)} />}
+        {open && <PlayerForm player={profile} own approvalRequired={approvalRequired} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function PlayerForm({ player, own = false, onDone }: { player?: Player | MyProfile; own?: boolean; onDone: () => void }) {
+function PlayerForm({ player, own = false, approvalRequired = false, onDone }: { player?: Player | MyProfile; own?: boolean; approvalRequired?: boolean; onDone: () => void }) {
   const savePlayer = useSavePlayer(player?.id);
   const saveOwn = useSaveMyProfile();
   const save = own ? saveOwn : savePlayer;
@@ -127,7 +127,7 @@ function PlayerForm({ player, own = false, onDone }: { player?: Player | MyProfi
     if (upload) form.append("profilePic", upload.file);
     if (removePic && !upload) form.append("removeProfilePic", "true");
     const onSuccess = (saved: Player | MyProfile) => {
-      toast.success(own ? "Profile saved" : player ? `Saved ${saved.name}` : `Added ${saved.name} to the roster`);
+      toast.success(own ? (approvalRequired ? "Changes submitted for admin approval" : "Profile saved") : player ? `Saved ${saved.name}` : `Added ${saved.name} to the roster`);
       onDone();
     };
     save.mutate(form, { onSuccess });
@@ -141,7 +141,7 @@ function PlayerForm({ player, own = false, onDone }: { player?: Player | MyProfi
         <DialogHeader>
           <DialogTitle>{own ? "Edit my profile" : player ? "Edit player" : "Add player"}</DialogTitle>
           <DialogDescription>
-            {own ? "Ask an admin to change your index number or batch." : player ? "Update this player's roster details." : "Players can sign up with their index number once they're on the roster."}
+            {own ? approvalRequired ? "Your changes will be applied after an admin approves them. New submissions replace any pending changes." : "Ask an admin to change your index number or batch." : player ? "Update this player's roster details." : "Players can sign up with their index number once they're on the roster."}
           </DialogDescription>
         </DialogHeader>
 
@@ -214,7 +214,7 @@ function PlayerForm({ player, own = false, onDone }: { player?: Player | MyProfi
             Cancel
           </Button>
           <Button type="submit" form="player-form" disabled={save.isPending || preparing}>
-            {save.isPending ? "Saving…" : player ? "Save changes" : "Add player"}
+            {save.isPending ? "Submitting…" : own && approvalRequired ? "Submit for approval" : player ? "Save changes" : "Add player"}
           </Button>
         </DialogFooter>
     </>

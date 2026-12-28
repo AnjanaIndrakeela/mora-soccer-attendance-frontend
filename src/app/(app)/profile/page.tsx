@@ -22,7 +22,7 @@ export default function ProfilePage() {
       ) : profile.error ? (
         <ErrorState error={profile.error} onRetry={() => profile.refetch()} />
       ) : profile.data ? (
-        <ProfileCard profile={profile.data} />
+        <ProfileCard profile={profile.data} approvalRequired={user?.role !== "ADMIN"} />
       ) : (
         <Skeleton className="h-64" />
       )}
