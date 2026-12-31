@@ -32,6 +32,7 @@ export default function ReviewPage() {
   const approveAll = useSessionAction("approve-all");
   const finalize = useSessionAction("finalize");
   const end = useSessionAction("end");
+  const setAttendance = useSetPlayerAttendance(id);
   const [confirmFinalize, setConfirmFinalize] = useState(false);
   const [showQr, setShowQr] = useState(false);
 
@@ -68,6 +69,16 @@ export default function ReviewPage() {
       },
     );
   };
+
+  /** Overrides a player's own "absent" answer, e.g. when they turned up after all. */
+  const markPresent = (record: AttendanceRecord) =>
+    setAttendance.mutate(
+      { playerId: record.player.id, status: "APPROVED" },
+      {
+        onSuccess: () => toast.success(`Marked present ${record.player.name}`),
+        onError: (err) => toast.error(errorMessage(err)),
+      },
+    );
 
   return (
     <>
@@ -208,9 +219,11 @@ export default function ReviewPage() {
                         {r.player.jerseyNumber !== null && <span className="ml-1 text-muted-foreground">#{r.player.jerseyNumber}</span>}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {r.scannedAt ? `${r.googleFormResponseId ? "Submitted" : "Scanned"} ${formatTime(r.scannedAt)}` : "Added by admin"}
+                        {r.scannedAt
+                          ? `${r.googleFormResponseId ? "Submitted" : r.reportedPresent === false ? "Player reported absent" : "Scanned"} ${formatTime(r.scannedAt)}`
+                          : "Added by admin"}
                         {r.player.position && ` · ${r.player.position}`}
-                        {r.reportedPresent !== null && ` · Form response: ${r.reportedPresent ? "Present" : "Absent"}`}
+                        {r.googleFormResponseId && r.reportedPresent !== null && ` · Form response: ${r.reportedPresent ? "Present" : "Absent"}`}
                       </div>
                       {r.specialNote && <p className="mt-1 max-w-xl whitespace-pre-wrap text-sm text-muted-foreground">{r.specialNote}</p>}
                     </div>
@@ -218,10 +231,23 @@ export default function ReviewPage() {
                   <div className="flex items-center gap-2">
                     <AttendanceStatusBadge status={r.status} />
                     {!isAdmin && r.player.id === user?.playerId && <span className="text-xs text-muted-foreground">You</span>}
-                    {canChange(r) && r.status !== "APPROVED" && (
-                      <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => setStatus(r, "APPROVED")} aria-label={`Approve ${r.player.name}`}>
+                    {isAdmin && r.reportedPresent === false && r.status !== "APPROVED" && (
+                      <Button size="sm" variant="ghost" disabled={setAttendance.isPending} onClick={() => markPresent(r)} aria-label={`Mark ${r.player.name} present`}>
+                        <UserPlus />
+                        Mark present
+                      </Button>
+                    )}
+                    {/* Approving a reported absence records it as absent, so there is nothing left to approve after that. */}
+                    {canChange(r) && r.status !== "APPROVED" && !(r.reportedPresent === false && r.status === "ABSENT") && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={review.isPending}
+                        onClick={() => setStatus(r, "APPROVED")}
+                        aria-label={r.reportedPresent === false ? `Confirm ${r.player.name} absent` : `Approve ${r.player.name}`}
+                      >
                         <Check />
-                        Approve
+                        {r.reportedPresent === false ? "Confirm absent" : "Approve"}
                       </Button>
                     )}
                     {canChange(r) && r.status !== "REJECTED" && r.status !== "ABSENT" && (

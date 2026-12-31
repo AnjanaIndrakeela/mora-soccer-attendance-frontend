@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertTriangle, CalendarDays, CheckCircle2, Clock, Loader2 } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, Clock, Loader2, MinusCircle } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { AttendanceStatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { useAttend, useCheckInPreview, type CheckInPreview } from "@/lib/queries
 
 /**
  * Mobile-first landing page opened by scanning a session QR code.
- * Shows the session, then the player confirms their participation; a manager approves it later.
+ * Shows the session, then the player confirms their participation or marks themselves absent; a manager approves it later.
  */
 function Attend() {
   const router = useRouter();
@@ -36,6 +36,14 @@ function Attend() {
     body = <Loading label="Loading session…" />;
   } else if (preview.isError) {
     body = <Result tone="error" title="Couldn't open this QR code" message={preview.error.message} />;
+  } else if (attend.isSuccess && attend.variables.present === false) {
+    body = (
+      <Result
+        tone="absent"
+        title={`Thanks, ${attend.data.player.name.split(" ")[0]}. You're marked absent`}
+        message={`Sent at ${formatTime(attend.data.record.scannedAt)}. A manager will review it. If you make it after all, tell your admin.`}
+      />
+    );
   } else if (attend.isSuccess) {
     body = (
       <Result
@@ -45,7 +53,14 @@ function Attend() {
       />
     );
   } else {
-    body = <Confirm preview={preview.data} pending={attend.isPending} error={attend.error} onConfirm={() => attend.mutate({ sessionId, token })} />;
+    body = (
+      <Confirm
+        preview={preview.data}
+        pending={attend.isPending}
+        error={attend.error}
+        onAnswer={(present) => attend.mutate({ sessionId, token, present })}
+      />
+    );
   }
 
   return (
@@ -66,14 +81,17 @@ function Confirm({
   preview,
   pending,
   error,
-  onConfirm,
+  onAnswer,
 }: {
   preview: CheckInPreview;
   pending: boolean;
   error: Error | null;
-  onConfirm: () => void;
+  onAnswer: (present: boolean) => void;
 }) {
   const { session, player, record, canCheckIn, reason } = preview;
+  // Only one answer is allowed, so marking absent asks once more before it is sent.
+  const [confirmAbsent, setConfirmAbsent] = useState(false);
+  const absent = record?.reportedPresent === false;
 
   return (
     <div className="flex flex-col gap-4 py-2">
@@ -95,10 +113,10 @@ function Confirm({
 
       {record ? (
         <div className="flex flex-col items-center gap-2 text-center" role="status">
-          <CheckCircle2 className="size-10 text-status-good" />
-          <p className="font-medium">You&apos;ve already checked in</p>
+          {absent ? <MinusCircle className="size-10 text-muted-foreground" /> : <CheckCircle2 className="size-10 text-status-good" />}
+          <p className="font-medium">{absent ? "You've marked yourself absent" : "You've already checked in"}</p>
           <AttendanceStatusBadge status={record.status} />
-          {record.scannedAt && <p className="text-xs text-muted-foreground">Confirmed at {formatTime(record.scannedAt)}</p>}
+          {record.scannedAt && <p className="text-xs text-muted-foreground">{absent ? "Sent" : "Confirmed"} at {formatTime(record.scannedAt)}</p>}
         </div>
       ) : canCheckIn ? (
         <>
@@ -107,11 +125,30 @@ function Confirm({
               {error.message}
             </p>
           )}
-          <Button size="lg" className="h-12 text-base" disabled={pending} onClick={onConfirm}>
-            {pending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-            {pending ? "Confirming…" : "Confirm my attendance"}
-          </Button>
-          <p className="text-center text-xs text-muted-foreground">A manager reviews every check-in after the session.</p>
+          {confirmAbsent ? (
+            <>
+              <p className="text-center text-sm">Mark yourself absent from this session? You can&apos;t change this yourself afterwards.</p>
+              <Button size="lg" variant="destructive" className="h-12 text-base" disabled={pending} onClick={() => onAnswer(false)}>
+                {pending ? <Loader2 className="animate-spin" /> : <MinusCircle />}
+                {pending ? "Sending…" : "Yes, I'm absent"}
+              </Button>
+              <Button size="lg" variant="outline" className="h-12 text-base" disabled={pending} onClick={() => setConfirmAbsent(false)}>
+                Go back
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="lg" className="h-12 text-base" disabled={pending} onClick={() => onAnswer(true)}>
+                {pending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+                {pending ? "Confirming…" : "Confirm my attendance"}
+              </Button>
+              <Button size="lg" variant="outline" className="h-12 text-base" disabled={pending} onClick={() => setConfirmAbsent(true)}>
+                <MinusCircle />
+                I&apos;m absent
+              </Button>
+            </>
+          )}
+          <p className="text-center text-xs text-muted-foreground">A manager reviews every answer after the session.</p>
         </>
       ) : (
         <div className="flex flex-col items-center gap-2 text-center" role="alert">
@@ -132,11 +169,12 @@ function Loading({ label }: { label: string }) {
   );
 }
 
-function Result({ tone, title, message }: { tone: "success" | "error"; title: string; message: string }) {
-  const Icon = tone === "success" ? CheckCircle2 : AlertTriangle;
+function Result({ tone, title, message }: { tone: "success" | "absent" | "error"; title: string; message: string }) {
+  const Icon = { success: CheckCircle2, absent: MinusCircle, error: AlertTriangle }[tone];
+  const color = { success: "text-status-good", absent: "text-muted-foreground", error: "text-status-critical" }[tone];
   return (
     <div className="flex flex-col items-center gap-3 py-4 text-center" role={tone === "error" ? "alert" : "status"}>
-      <Icon className={`size-14 ${tone === "success" ? "text-status-good" : "text-status-critical"}`} />
+      <Icon className={`size-14 ${color}`} />
       <h1 className="text-xl font-semibold">{title}</h1>
       <p className="text-sm text-muted-foreground">{message}</p>
     </div>
