@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
-import { formatDate, formatShortDate } from "@/lib/format";
+import { formatDate, formatDateRange } from "@/lib/format";
 import {
   useDeleteMatch,
   useDeleteTournament,
@@ -59,9 +59,7 @@ const RESULT = {
 } as const;
 
 function dateRange(t: Tournament) {
-  return t.endDate && formatDate(t.endDate) !== formatDate(t.startDate)
-    ? `${formatShortDate(t.startDate)} – ${formatDate(t.endDate)}`
-    : formatDate(t.startDate);
+  return formatDateRange(t.startDate, t.endDate);
 }
 
 export default function TournamentsPage() {

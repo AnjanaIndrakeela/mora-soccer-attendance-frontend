@@ -150,6 +150,8 @@ export interface MyHome {
   }[];
   recentSessions: { id: string; type: SessionType; startTime: string; endTime: string; myStatus: AttendanceStatus }[];
   upcomingMatches: { id: string; opponent: string; date: string; tournament: { id: string; name: string; venue: string | null } | null }[];
+  /** Missing when the backend is older than this page. */
+  upcomingTournaments?: Pick<Tournament, "id" | "name" | "venue" | "startDate" | "endDate">[];
   unreadNotifications: number;
 }
 
