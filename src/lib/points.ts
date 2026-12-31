@@ -1,9 +1,10 @@
-/** Points per match event. Mirrors the backend's POINTS (src/services/points.service.ts); used for live previews. */
+/** Points per match event and practice attended. Mirrors the backend's POINTS (src/services/points.service.ts); used for live previews. */
 export const POINTS = {
   appearance: 3,
   manOfTheMatch: 7,
   yellowCard: -1,
   redCard: -2,
+  practiceAttended: 1,
 } as const;
 
 export function matchPoints(e: { played: boolean; manOfTheMatch: boolean; yellowCards: number; redCards: number }) {
@@ -18,4 +19,5 @@ export const POINTS_RULES = [
   { label: "Man of the match", value: POINTS.manOfTheMatch },
   { label: "Yellow card", value: POINTS.yellowCard },
   { label: "Red card", value: POINTS.redCard },
+  { label: "Attended a practice", value: POINTS.practiceAttended },
 ];

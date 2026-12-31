@@ -146,7 +146,7 @@ export default function PlayerPage() {
         <Card>
           <CardHeader>
             <CardTitle>Points</CardTitle>
-            <CardDescription>From match reports</CardDescription>
+            <CardDescription>From match reports and practices</CardDescription>
             <CardAction>
               <Link href="/points" className="text-sm underline-offset-4 hover:underline">
                 Leaderboard
@@ -155,12 +155,13 @@ export default function PlayerPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className={cn("text-4xl font-semibold tracking-tight tabular-nums", p.points.points < 0 && "text-status-critical")}>{p.points.points}</div>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
               {[
                 { label: "Played", value: p.points.appearances, pts: p.points.appearances * POINTS.appearance, icon: null },
                 { label: "Man of the match", value: p.points.manOfTheMatch, pts: p.points.manOfTheMatch * POINTS.manOfTheMatch, icon: <MotmStar className="size-3.5" /> },
                 { label: "Yellow cards", value: p.points.yellowCards, pts: p.points.yellowCards * POINTS.yellowCard, icon: <CardIcon color="yellow" /> },
                 { label: "Red cards", value: p.points.redCards, pts: p.points.redCards * POINTS.redCard, icon: <CardIcon color="red" /> },
+                { label: "Practices", value: p.points.practicesAttended, pts: p.points.practicesAttended * POINTS.practiceAttended, icon: null },
               ].map((s) => (
                 <div key={s.label}>
                   <dt className="flex items-center gap-1 text-xs text-muted-foreground">

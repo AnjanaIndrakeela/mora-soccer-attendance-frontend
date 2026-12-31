@@ -82,7 +82,7 @@ function Stats({ playerId, onChange }: { playerId: string; onChange?: () => void
             value={formatPercent(p?.attendance.percent)}
             hint={p?.attendance.total ? `${p.attendance.approved} of ${p.attendance.total} sessions since you joined` : "Appears after your first finalized session"}
           />
-          <StatCard label="Your points" icon={Medal} loading={loading} value={p?.points.points} hint="From match reports" />
+          <StatCard label="Your points" icon={Medal} loading={loading} value={p?.points.points} hint="From matches and practices" />
           <StatCard
             label="Your matches"
             icon={Swords}
