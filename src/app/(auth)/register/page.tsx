@@ -22,6 +22,13 @@ import { AuthCard } from "../auth-card";
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
+const wholeNumber = (label: string, min: number, max: number, unit: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .refine((v) => /^\d+$/.test(v) && Number(v) >= min && Number(v) <= max, `Enter ${min}–${max} ${unit}`);
+
 const profileSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
   indexNo: z.string().trim().min(1, "Index number is required").max(40),
@@ -36,6 +43,16 @@ const profileSchema = z.object({
     .min(1, "Birthday is required")
     .refine((d) => d < teamToday(), "Birthday must be in the past"),
   batch: z.string().trim().min(1, "Batch is required").max(40),
+  heightCm: wholeNumber("Height", 100, 230, "cm"),
+  weightKg: wholeNumber("Weight", 30, 180, "kg"),
+  contactNo: z
+    .string()
+    .trim()
+    .min(1, "Contact number is required")
+    .max(200)
+    .regex(/^[+\d][\d\s-]{6,}$/, "Enter a valid phone number"),
+  faculty: z.string().trim().min(1, "Faculty is required").max(200),
+  department: z.string().trim().min(1, "Department is required").max(200),
 });
 const schema = profileSchema
   .extend({
@@ -162,7 +179,12 @@ function RegisterForm() {
                 </option>
               ))}
             </SelectField>
-            <TextField id="birthday" label="Birthday" type="date" max={teamToday()} error={e.birthday} className="sm:col-span-2" {...register("birthday")} />
+            <TextField id="birthday" label="Birthday" type="date" max={teamToday()} error={e.birthday} {...register("birthday")} />
+            <TextField id="contactNo" label="Contact number" type="tel" autoComplete="tel" placeholder="e.g. 077 123 4567" error={e.contactNo} {...register("contactNo")} />
+            <TextField id="heightCm" label="Height (cm)" inputMode="numeric" error={e.heightCm} {...register("heightCm")} />
+            <TextField id="weightKg" label="Weight (kg)" inputMode="numeric" error={e.weightKg} {...register("weightKg")} />
+            <TextField id="faculty" label="Faculty" error={e.faculty} {...register("faculty")} />
+            <TextField id="department" label="Department" error={e.department} {...register("department")} />
           </div>
 
           {googleSignInEnabled && (
