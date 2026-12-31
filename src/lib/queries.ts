@@ -413,7 +413,7 @@ export function useSetPlayerAttendance(sessionId: string) {
 export interface CheckInPreview {
   session: Pick<Session, "id" | "type" | "status" | "startTime" | "endTime">;
   player: { name: string } | null;
-  record: { id: string; status: AttendanceStatus; scannedAt: string | null } | null;
+  record: { id: string; status: AttendanceStatus; scannedAt: string | null; reportedPresent: boolean | null } | null;
   canCheckIn: boolean;
   reason: string | null;
 }
@@ -427,11 +427,12 @@ export function useCheckInPreview(sessionId: string, token: string | null) {
   });
 }
 
+/** Checks the player in, or reports them absent with `present: false`. */
 export function useAttend() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (body: { sessionId: string; token: string }) =>
-      api<{ record: { id: string; status: AttendanceStatus; scannedAt: string }; session: Pick<Session, "id" | "type" | "startTime" | "endTime">; player: { name: string } }>(
+    mutationFn: (body: { sessionId: string; token: string; present: boolean }) =>
+      api<{ record: { id: string; status: AttendanceStatus; scannedAt: string; reportedPresent: boolean | null }; session: Pick<Session, "id" | "type" | "startTime" | "endTime">; player: { name: string } }>(
         "/attend",
         { body },
       ),
