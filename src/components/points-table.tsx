@@ -32,6 +32,7 @@ export function PointsTable({ rows, compact = false }: { rows: PointsRow[]; comp
                 </span>
               </TableHead>
               <TableHead className="hidden text-right sm:table-cell">Cards</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Practices</TableHead>
             </>
           )}
           <TableHead className="text-right">Attendance</TableHead>
@@ -55,6 +56,7 @@ export function PointsTable({ rows, compact = false }: { rows: PointsRow[]; comp
                 <TableCell className="hidden text-right sm:table-cell">
                   <CardCounts yellow={r.yellowCards} red={r.redCards} />
                 </TableCell>
+                <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.practicesAttended}</TableCell>
               </>
             )}
             <TableCell className="text-right text-muted-foreground tabular-nums">{formatPercent(r.attendance.percent)}</TableCell>

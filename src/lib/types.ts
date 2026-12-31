@@ -36,6 +36,7 @@ export interface PointsSummary {
   manOfTheMatch: number;
   yellowCards: number;
   redCards: number;
+  practicesAttended: number;
   points: number;
 }
 
@@ -44,6 +45,7 @@ export interface PointsRules {
   manOfTheMatch: number;
   yellowCard: number;
   redCard: number;
+  practiceAttended: number;
 }
 
 export interface Player extends PlayerSummary {

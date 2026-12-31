@@ -31,7 +31,7 @@ function StaffDashboard() {
   const trend = useAttendanceTrend({ groupBy, limit: groupBy === "week" ? 26 : 20 });
   const pending = usePendingClaims(isAdmin);
   const points = usePointsTable();
-  const topPoints = (points.data?.players ?? []).filter((p) => p.appearances > 0 || p.manOfTheMatch > 0).slice(0, 5);
+  const topPoints = (points.data?.players ?? []).filter((p) => p.appearances > 0 || p.manOfTheMatch > 0 || p.practicesAttended > 0).slice(0, 5);
   const d = stats.data;
 
   return (
@@ -135,7 +135,7 @@ function StaffDashboard() {
           ) : topPoints.length ? (
             <PointsTable rows={topPoints} />
           ) : (
-            <EmptyState icon={Medal} title="No points yet" description="Points appear once match reports are added on the Tournaments page." />
+            <EmptyState icon={Medal} title="No points yet" description="Points appear once match reports are added or practice sessions are finalized." />
           )}
         </CardContent>
       </Card>
