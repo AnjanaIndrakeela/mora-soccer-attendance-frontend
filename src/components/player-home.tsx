@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CalendarCheck, CalendarDays, Clock, Swords } from "lucide-react";
+import { Bell, CalendarCheck, CalendarDays, Clock, Swords, Trophy } from "lucide-react";
 import { Countdown } from "@/components/countdown";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { NotificationItem } from "@/components/notification-bell";
@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  formatDateRange,
   formatDateTime,
   formatPercent,
   formatTime,
@@ -61,6 +62,11 @@ function ConfirmedHome() {
   if (home.error) return <ErrorState error={home.error} onRetry={() => home.refetch()} />;
   const d = home.data;
   const nextSession = d?.upcomingSessions[0];
+  // Tournaments and matches share one list, soonest first; a tournament comes before a match at the same time.
+  const fixtures = d && [
+    ...(d.upcomingTournaments ?? []).map((t) => ({ kind: "tournament" as const, at: t.startDate, ...t })),
+    ...d.upcomingMatches.map((m) => ({ kind: "match" as const, at: m.date, ...m })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
   return (
     <>
@@ -146,27 +152,34 @@ function ConfirmedHome() {
         <Card>
           <CardHeader>
             <CardTitle>Upcoming matches</CardTitle>
-            <CardDescription>Tournament matches and friendlies.</CardDescription>
+            <CardDescription>Tournaments, tournament matches and friendlies.</CardDescription>
           </CardHeader>
           <CardContent>
-            {!d ? (
+            {!fixtures ? (
               <Skeleton className="h-40" />
-            ) : d.upcomingMatches.length ? (
+            ) : fixtures.length ? (
               <ul className="flex flex-col divide-y">
-                {d.upcomingMatches.map((m) => (
-                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                {fixtures.map((f) => (
+                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                     <div>
-                      <div className="font-medium">vs {m.opponent}</div>
+                      <div className="flex items-center gap-1.5 font-medium">
+                        {f.kind === "tournament" && <Trophy className="size-4 shrink-0 text-brand" aria-hidden />}
+                        {f.kind === "tournament" ? f.name : `vs ${f.opponent}`}
+                      </div>
                       <div className="text-sm text-muted-foreground">
-                        {m.tournament ? `${m.tournament.name}${m.tournament.venue ? ` · ${m.tournament.venue}` : ""}` : "Friendly"}
+                        {f.kind === "tournament"
+                          ? `Tournament${f.venue ? ` · ${f.venue}` : ""}`
+                          : f.tournament
+                            ? `${f.tournament.name}${f.tournament.venue ? ` · ${f.tournament.venue}` : ""}`
+                            : "Friendly"}
                       </div>
                     </div>
-                    <div className="text-sm">{formatDateTime(m.date)}</div>
+                    <div className="text-sm">{f.kind === "tournament" ? formatDateRange(f.startDate, f.endDate) : formatDateTime(f.date)}</div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <EmptyState icon={Swords} title="No upcoming matches" />
+              <EmptyState icon={Swords} title="No upcoming matches" description="New tournaments and matches appear here." />
             )}
           </CardContent>
         </Card>

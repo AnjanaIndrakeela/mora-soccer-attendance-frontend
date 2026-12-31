@@ -16,6 +16,10 @@ export const formatWeekdayDate = (d: string | Date) => weekdayDateFmt.format(new
 export const formatTime = (d: string | Date) => timeFmt.format(new Date(d));
 export const formatDateTime = (d: string | Date) => `${formatDate(d)}, ${formatTime(d)}`;
 
+/** A tournament's dates: "4 Jan 2027", or "4 Jan – 6 Jan 2027" when it runs over several days. */
+export const formatDateRange = (start: string, end: string | null) =>
+  end && formatDate(end) !== formatDate(start) ? `${formatShortDate(start)} – ${formatDate(end)}` : formatDate(start);
+
 /** Date-only values (birthdays, session dates) are stored as UTC midnight; format them without shifting. */
 export const formatPlainDate = (d: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(new Date(d));
